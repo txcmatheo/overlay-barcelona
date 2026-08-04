@@ -71,6 +71,29 @@ def espn_halftime(status):
     return ((status or {}).get("type") or {}).get("name", "").upper() == "STATUS_HALFTIME"
 
 
+_team_logo_cache = {}  # team_id -> href | None (escudos casi nunca cambian, se cachea para siempre)
+
+
+def fetch_team_logo(team_id, slug):
+    """Fallback: el endpoint de calendario a veces no trae el escudo del rival.
+    Se le pregunta puntualmente a ESPN por ese equipo y se cachea en memoria,
+    así el bridge lo resuelve solo, sin depender de ningún script local."""
+    if not team_id:
+        return None
+    if team_id in _team_logo_cache:
+        return _team_logo_cache[team_id]
+    href = None
+    try:
+        url = f"{ESPN_BASE}/{slug}/teams/{team_id}"
+        data = get_json(url, f"teaminfo-{team_id}")
+        team = data.get("team") or {}
+        href = team.get("logo") or (team.get("logos") or [{}])[0].get("href")
+    except SourceError:
+        href = None
+    _team_logo_cache[team_id] = href
+    return href
+
+
 def normalize_event(event, slug):
     meta = COMPETITIONS[slug]
     competition = (event.get("competitions") or [{}])[0]
@@ -81,11 +104,15 @@ def normalize_event(event, slug):
 
     def side(c):
         team = c.get("team") or {}
+        team_id = team.get("id")
+        logo = team.get("logo") or (team.get("logos") or [{}])[0].get("href")
+        if not logo:
+            logo = fetch_team_logo(team_id, slug)
         return {
-            "id": team.get("id"),
+            "id": team_id,
             "name": team.get("displayName") or team.get("name") or "TBD",
             "abbr": team.get("abbreviation") or (team.get("shortDisplayName") or "")[:4],
-            "logo": team.get("logo") or (team.get("logos") or [{}])[0].get("href"),
+            "logo": logo,
             "score": c.get("score"),
         }
 
