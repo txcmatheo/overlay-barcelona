@@ -1,0 +1,188 @@
+"""Free CORS bridge for the FC Barcelona calendar overlay.
+
+Source: ESPN's public (unofficial) soccer endpoints — no API key required.
+Merges the team's schedule across LaLiga, Champions League, Copa del Rey
+and Supercopa de España into a single normalized list, so the front-end
+doesn't need to know which source/competition it came from.
+"""
+
+import json
+import os
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+PORT = int(os.environ.get("PORT", 8001))
+TEAM_ID = 83  # FC Barcelona en ESPN
+ESPN_BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer"
+AR_TZ = timezone(timedelta(hours=-3))
+CACHE_SECONDS = 8
+_cache = {}
+
+# slug ESPN -> metadatos del torneo (colores/nombre usados por el front-end)
+COMPETITIONS = {
+    "esp.1":            {"key": "laliga",    "name": "LaLiga",
+                          "primary": "#e2001a", "secondary": "#0a0a0a", "accent": "#ffcc00"},
+    "uefa.champions":    {"key": "ucl",       "name": "UEFA Champions League",
+                          "primary": "#0e1a4b", "secondary": "#00308f", "accent": "#8fd3ff"},
+    "esp.copa_del_rey":  {"key": "copa",      "name": "Copa del Rey",
+                          "primary": "#7a0019", "secondary": "#2b0009", "accent": "#d4af37"},
+    "esp.super_cup":     {"key": "supercopa", "name": "Supercopa de España",
+                          "primary": "#111111", "secondary": "#3a3a3a", "accent": "#d4a017"},
+}
+
+
+class SourceError(RuntimeError):
+    pass
+
+
+def log(message):
+    print(f"[{datetime.now(AR_TZ).strftime('%H:%M:%S')}] {message}", flush=True)
+
+
+def get_json(url, cache_key=None):
+    now = time.time()
+    cached = _cache.get(cache_key) if cache_key else None
+    if cached and now - cached[0] < CACHE_SECONDS:
+        return cached[1]
+    request = urllib.request.Request(url, headers={
+        "Accept": "application/json", "User-Agent": "Mozilla/5.0 overlay-barca/1.0"
+    })
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            payload = json.loads(response.read())
+    except (urllib.error.URLError, urllib.error.HTTPError, json.JSONDecodeError) as exc:
+        if cached:
+            return cached[1]
+        raise SourceError(str(exc)) from exc
+    if cache_key:
+        _cache[cache_key] = (now, payload)
+    return payload
+
+
+def espn_state(status):
+    return ((status or {}).get("type") or {}).get("state", "pre")  # pre | in | post
+
+
+def espn_halftime(status):
+    return ((status or {}).get("type") or {}).get("name", "").upper() == "STATUS_HALFTIME"
+
+
+def normalize_event(event, slug):
+    meta = COMPETITIONS[slug]
+    competition = (event.get("competitions") or [{}])[0]
+    competitors = competition.get("competitors") or []
+    home = next((c for c in competitors if c.get("homeAway") == "home"), competitors[0] if competitors else {})
+    away = next((c for c in competitors if c.get("homeAway") == "away"), competitors[1] if len(competitors) > 1 else {})
+    status = competition.get("status") or {}
+
+    def side(c):
+        team = c.get("team") or {}
+        return {
+            "id": team.get("id"),
+            "name": team.get("displayName") or team.get("name") or "TBD",
+            "abbr": team.get("abbreviation") or (team.get("shortDisplayName") or "")[:4],
+            "logo": team.get("logo") or (team.get("logos") or [{}])[0].get("href"),
+            "score": c.get("score"),
+        }
+
+    return {
+        "id": str(event.get("id")),
+        "date": event.get("date"),
+        "status": espn_state(status),
+        "clock": status.get("displayClock"),
+        "halftime": espn_halftime(status),
+        "roundName": (competition.get("notes") or [{}])[0].get("headline")
+                     if competition.get("notes") else None,
+        "competitionSlug": slug,
+        "competitionKey": meta["key"],
+        "competitionName": meta["name"],
+        "theme": {"primary": meta["primary"], "secondary": meta["secondary"], "accent": meta["accent"]},
+        "home": side(home),
+        "away": side(away),
+    }
+
+
+def fetch_competition(slug):
+    url = f"{ESPN_BASE}/{slug}/teams/{TEAM_ID}/schedule?fixture=true"
+    data = get_json(url, f"schedule-{slug}")
+    events = data.get("events") or []
+    return [normalize_event(ev, slug) for ev in events]
+
+
+def fetch_competition_logo(slug):
+    cache_key = f"logo-{slug}"
+    cached = _cache.get(cache_key)
+    if cached and time.time() - cached[0] < 3600:
+        return cached[1]
+    try:
+        url = f"{ESPN_BASE}/{slug}/scoreboard"
+        data = get_json(url, f"scoreboard-{slug}")
+        href = (data.get("leagues") or [{}])[0].get("logos", [{}])[0].get("href")
+        _cache[cache_key] = (time.time(), href)
+        return href
+    except SourceError:
+        return None
+
+
+def all_matches():
+    matches = []
+    errors = []
+    for slug in COMPETITIONS:
+        try:
+            matches.extend(fetch_competition(slug))
+        except SourceError as exc:
+            errors.append(f"{slug}: {exc}")
+            log(f"⚠️  {slug} falló: {exc}")
+    return matches, errors
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_OPTIONS(self):
+        self.send_response(204); self.cors(); self.end_headers()
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        try:
+            if path == "/match":
+                matches, errors = all_matches()
+                self.send_json({"team": "FC Barcelona", "teamId": TEAM_ID,
+                                 "matches": matches, "_debug": {"count": len(matches), "errors": errors}})
+            elif path == "/logos":
+                logos = {slug: fetch_competition_logo(slug) for slug in COMPETITIONS}
+                self.send_json({"logos": logos})
+            elif path in ("/", "/health"):
+                matches, errors = all_matches()
+                self.send_json({"status": "ok", "provider": "espn", "free": True,
+                                 "count": len(matches), "tokenRequired": False,
+                                 "endpoints": ["/match", "/logos"]})
+            else:
+                self.send_json({"error": "Not found"}, 404)
+        except Exception as exc:
+            log(f"Request failed: {exc}"); self.send_json({"error": str(exc)}, 502)
+
+    def cors(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+
+    def send_json(self, value, status=200):
+        body = json.dumps(value, ensure_ascii=False).encode("utf-8")
+        self.send_response(status); self.cors()
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers(); self.wfile.write(body)
+
+    def log_message(self, *_args):
+        pass
+
+
+if __name__ == "__main__":
+    server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    log(f"Bridge Barça corriendo en el puerto {PORT} (fuente: ESPN, 4 competiciones)")
+    server.serve_forever()

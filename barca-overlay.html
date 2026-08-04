@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OBS Overlay — Calendario FC Barcelona</title>
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700&display=swap');
+    * { box-sizing: border-box; }
+    body {
+        margin: 0; padding: 14px;
+        background: transparent;
+        font-family: 'Barlow Condensed', sans-serif;
+        overflow: hidden;
+    }
+
+    /* ───────────────────────── CONTENEDOR ───────────────────────── */
+    .board {
+        --primary:   #a50044;   /* se sobreescribe por JS según competición */
+        --secondary: #004d98;
+        --accent:    #ffed02;
+        display: grid;
+        grid-template-columns: 74px 168px 56px;
+        width: fit-content;
+        border-radius: 8px;
+        overflow: hidden;
+        box-shadow: 0 8px 28px rgba(0,0,0,0.55);
+        border: 1px solid rgba(255,255,255,0.08);
+        opacity: 0;
+        transform: translateY(-10px);
+        transition: opacity .45s ease, transform .45s ease;
+        position: relative;
+    }
+    .board.ready { opacity: 1; transform: translateY(0); }
+
+    /* ── Columna 1: bloque de competición (arriba) / hora-estado (abajo) ── */
+    .comp-block, .status-block {
+        display: flex; align-items: center; justify-content: center;
+        position: relative; overflow: hidden;
+    }
+    .comp-block {
+        background: var(--primary);
+        min-height: 40px;
+    }
+    .comp-block img {
+        height: 26px; max-width: 52px; object-fit: contain;
+        filter: drop-shadow(0 1px 3px rgba(0,0,0,.5));
+        position: relative; z-index: 2;
+    }
+    .comp-block .comp-fallback {
+        position: relative; z-index: 2;
+        color: #fff; font-weight: 800; font-size: 12px; letter-spacing: .5px;
+        text-align: center; line-height: 1.1; padding: 0 4px;
+    }
+    .status-block {
+        background: #0a0a0a;
+        color: #fff;
+        font-weight: 800;
+        font-size: 19px;
+        letter-spacing: 0.5px;
+        min-height: 40px;
+    }
+    .status-block.live { color: #ff3b3b; }
+    .status-block .live-dot {
+        width: 8px; height: 8px; border-radius: 50%;
+        background: #ff3b3b; display: inline-block; margin-right: 6px;
+        animation: dot-pulse 1s ease-in-out infinite;
+    }
+    @keyframes dot-pulse { 0%,100%{opacity:1; transform:scale(1);} 50%{opacity:.35; transform:scale(.7);} }
+
+    /* ── Firmas visuales por competición (aplicadas al comp-block) ── */
+    .board[data-comp="ucl"] .comp-block::before {
+        content:''; position:absolute; inset:0; z-index:1; opacity:.35;
+        background-image: radial-gradient(rgba(255,255,255,.55) 1px, transparent 1.4px);
+        background-size: 9px 9px;
+    }
+    .board[data-comp="copa"] .comp-block {
+        clip-path: polygon(0 0, 100% 0, 100% 78%, 50% 100%, 0 78%);
+    }
+    .board[data-comp="supercopa"] .comp-block::before {
+        content:''; position:absolute; z-index:1;
+        width: 140%; height: 10px; top: 6px; left: -20%;
+        background: var(--accent); opacity: .9;
+        transform: rotate(-18deg);
+    }
+
+    /* ── Columna 2: equipo (escudo + código) ── */
+    .team-block {
+        display: flex; align-items: center; gap: 8px;
+        background: #12151c;
+        color: #fff; padding: 0 12px;
+        font-size: 21px; font-weight: 700; letter-spacing: 1.5px;
+        min-height: 40px;
+        border-left: 1px solid rgba(255,255,255,.05);
+        border-right: 1px solid rgba(255,255,255,.05);
+    }
+    .team-block img { width: 26px; height: 26px; object-fit: contain; flex-shrink: 0; }
+    .team-block .code { white-space: nowrap; }
+    .team-block.home { border-bottom: 1px solid rgba(255,255,255,.06); }
+
+    /* ── Columna 3: marcador ── */
+    .score-block {
+        display: flex; align-items: center; justify-content: center;
+        background: #fff; color: #0a0a0a;
+        font-size: 25px; font-weight: 900;
+        min-height: 40px;
+        position: relative;
+    }
+    .score-block.home { border-bottom: 2px solid var(--divider, #ddd); }
+    .score-block.pulse { animation: score-pop .45s ease; }
+    @keyframes score-pop {
+        0%   { transform: scale(1); }
+        45%  { transform: scale(1.3); background:#ffed02; }
+        100% { transform: scale(1); }
+    }
+
+    /* ── Barra divisoria vertical con degradé de la competición ── */
+    .board::after {
+        content:'';
+        position: absolute; top: 0; bottom: 0; left: 74px;
+        width: 3px;
+        background: linear-gradient(180deg, var(--primary), var(--secondary));
+        z-index: 5;
+    }
+
+    /* ── Rótulo inferior: nombre de competición + jornada/fase ── */
+    .subtitle {
+        margin-top: 6px;
+        font-size: 13px; font-weight: 700; letter-spacing: 1.2px;
+        color: #fff; text-transform: uppercase;
+        background: rgba(0,0,0,0.55);
+        padding: 3px 10px; border-radius: 4px;
+        width: fit-content;
+        opacity: 0; transform: translateY(-6px);
+        transition: opacity .4s ease, transform .4s ease;
+    }
+    .subtitle.ready { opacity: 1; transform: translateY(0); }
+
+    /* ── Aviso de fuente offline (solo debug visual opcional) ── */
+    #source-badge {
+        margin-top: 4px; font-size: 10px; color: rgba(255,255,255,.55);
+        letter-spacing: .5px;
+    }
+
+    /* ── Destello del marcador entero al haber gol ── */
+    .board.flash-goal { animation: board-goal 1s ease; }
+    @keyframes board-goal {
+        0%,100% { box-shadow: 0 8px 28px rgba(0,0,0,.55); }
+        35%     { box-shadow: 0 0 42px 10px var(--accent); }
+    }
+</style>
+</head>
+<body>
+
+    <div class="board" id="board">
+        <div class="comp-block" id="compBlock">
+            <img id="compLogo" src="" alt="" style="display:none;">
+        </div>
+        <div class="team-block home" id="homeBlock">
+            <img id="homeLogo" src="" alt="" onerror="this.style.display='none';">
+            <span class="code" id="homeCode">---</span>
+        </div>
+        <div class="score-block home" id="homeScore">-</div>
+
+        <div class="status-block" id="statusBlock">--:--</div>
+        <div class="team-block away" id="awayBlock">
+            <img id="awayLogo" src="" alt="" onerror="this.style.display='none';">
+            <span class="code" id="awayCode">---</span>
+        </div>
+        <div class="score-block away" id="awayScore">-</div>
+    </div>
+
+    <div class="subtitle" id="subtitle"></div>
+    <div id="source-badge"></div>
+
+    <!-- Escudos descargados localmente por fetch_crests.py (opcional).
+         Si no corriste ese script, window.TEAM_CRESTS queda undefined
+         y el overlay usa directamente el link en vivo de ESPN. -->
+    <script src="assets/crests-manifest.js" onerror="console.warn('ℹ️ Sin manifest local de escudos (correr fetch_crests.py es opcional)')"></script>
+
+<script>
+    // ══════════════════════════════════════════════════════════════
+    //  OVERLAY OBS — Calendario completo FC Barcelona
+    //  Misma arquitectura de resiliencia que "overlay mundial":
+    //    1) bridge.py corriendo en localhost (python bridge.py)
+    //    2) bridge.py desplegado en Render (BRIDGE_URL)
+    //    3) fetch directo a ESPN desde el navegador
+    //    4) proxies CORS públicos como último recurso
+    //  El diseño (colores/logo/textura del bloque de competición)
+    //  rota automáticamente según qué torneo se esté disputando.
+    // ══════════════════════════════════════════════════════════════
+
+    // ▼▼▼ Cambiá esta URL por la de tu bridge en Render (ver README.md) ▼▼▼
+    const BRIDGE_URL = 'https://overlay-barca-bridge.onrender.com';
+    // ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲
+    const LOCAL_BRIDGE = 'http://localhost:8001';
+
+    const CONFIG = {
+        teamId: 83,                 // FC Barcelona en ESPN
+        pollIntervalMs: 15000,
+        competitions: [
+            { slug: 'esp.1',           key: 'laliga',    name: 'LaLiga',
+              primary: '#e2001a', secondary: '#0a0a0a', accent: '#ffcc00' },
+            { slug: 'uefa.champions',  key: 'ucl',       name: 'UEFA Champions League',
+              primary: '#0e1a4b', secondary: '#00308f', accent: '#8fd3ff' },
+            { slug: 'esp.copa_del_rey',key: 'copa',      name: 'Copa del Rey',
+              primary: '#7a0019', secondary: '#2b0009', accent: '#d4af37' },
+            { slug: 'esp.super_cup',   key: 'supercopa', name: 'Supercopa de España',
+              primary: '#111111', secondary: '#3a3a3a', accent: '#d4a017' },
+        ],
+    };
+
+    // Proxies CORS públicos de último recurso (por si ESPN bloquea el fetch directo)
+    const CORS_PROXIES = [
+        u => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
+        u => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+        u => `https://api.codetabs.com/v1/proxy/?quest=${encodeURIComponent(u)}`,
+    ];
+
+    const state = { logoCache: {}, prevHomeScore: null, prevAwayScore: null };
+
+    const el = {
+        board:       document.getElementById('board'),
+        compBlock:   document.getElementById('compBlock'),
+        compLogo:    document.getElementById('compLogo'),
+        homeLogo:    document.getElementById('homeLogo'),
+        awayLogo:    document.getElementById('awayLogo'),
+        homeCode:    document.getElementById('homeCode'),
+        awayCode:    document.getElementById('awayCode'),
+        homeScore:   document.getElementById('homeScore'),
+        awayScore:   document.getElementById('awayScore'),
+        statusBlock: document.getElementById('statusBlock'),
+        subtitle:    document.getElementById('subtitle'),
+        sourceBadge: document.getElementById('source-badge'),
+    };
+
+    // ── Normaliza un evento crudo de ESPN al formato interno común ──
+    // (el mismo formato que ya devuelve bridge.py, para que da igual
+    //  de dónde vino el dato: el resto del código no cambia)
+    function normalizeEspnEvent(ev, compMeta) {
+        const comp = (ev.competitions || [])[0] || {};
+        const competitors = comp.competitors || [];
+        const home = competitors.find(c => c.homeAway === 'home') || competitors[0] || {};
+        const away = competitors.find(c => c.homeAway === 'away') || competitors[1] || {};
+        const status = comp.status || {};
+        const side = c => ({
+            id: c.team?.id, name: c.team?.displayName || c.team?.name || 'TBD',
+            abbr: c.team?.abbreviation || (c.team?.shortDisplayName || '').slice(0, 4),
+            logo: c.team?.logo || c.team?.logos?.[0]?.href, score: c.score,
+        });
+        return {
+            id: String(ev.id), date: ev.date,
+            status: status.type?.state || 'pre',
+            clock: status.displayClock || '',
+            halftime: (status.type?.name || '').toUpperCase() === 'STATUS_HALFTIME',
+            roundName: comp.notes?.[0]?.headline || null,
+            competitionSlug: compMeta.slug, competitionKey: compMeta.key,
+            competitionName: compMeta.name,
+            theme: { primary: compMeta.primary, secondary: compMeta.secondary, accent: compMeta.accent },
+            home: side(home), away: side(away),
+        };
+    }
+
+    // ── Estrategia 1 y 2: bridge (local / Render) — ya normalizado ──
+    async function fetchViaBridge(base) {
+        const r = await fetch(`${base}/match?_t=${Date.now()}`, { cache: 'no-store' });
+        if (!r.ok) throw new Error(`bridge HTTP ${r.status}`);
+        const data = await r.json();
+        if (!data.matches) throw new Error('bridge sin datos');
+        return data.matches;
+    }
+
+    // ── Estrategia 3: ESPN directo desde el navegador ──
+    async function fetchEspnDirect(slug) {
+        const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/teams/${CONFIG.teamId}/schedule?fixture=true&_t=${Date.now()}`;
+        const r = await fetch(url, { cache: 'no-store' });
+        if (!r.ok) throw new Error(`ESPN HTTP ${r.status} (${slug})`);
+        const data = await r.json();
+        return data.events || [];
+    }
+    async function fetchAllDirect() {
+        const results = await Promise.allSettled(
+            CONFIG.competitions.map(c => fetchEspnDirect(c.slug).then(evs => evs.map(ev => normalizeEspnEvent(ev, c))))
+        );
+        let all = [], ok = 0;
+        results.forEach(r => { if (r.status === 'fulfilled') { ok++; all = all.concat(r.value); } });
+        if (!ok) throw new Error('ESPN directo: las 4 competiciones fallaron');
+        return all;
+    }
+
+    // ── Estrategia 4: proxies CORS públicos (fallback final) ──
+    async function fetchEspnViaProxy(slug, buildProxyUrl) {
+        const target = `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/teams/${CONFIG.teamId}/schedule?fixture=true&_t=${Date.now()}`;
+        const r = await fetch(buildProxyUrl(target), { cache: 'no-store' });
+        if (!r.ok) throw new Error(`proxy HTTP ${r.status}`);
+        const data = await r.json();
+        return data.events || [];
+    }
+    async function fetchAllViaProxy(buildProxyUrl) {
+        const results = await Promise.allSettled(
+            CONFIG.competitions.map(c => fetchEspnViaProxy(c.slug, buildProxyUrl).then(evs => evs.map(ev => normalizeEspnEvent(ev, c))))
+        );
+        let all = [], ok = 0;
+        results.forEach(r => { if (r.status === 'fulfilled') { ok++; all = all.concat(r.value); } });
+        if (!ok) throw new Error('proxy: las 4 competiciones fallaron');
+        return all;
+    }
+
+    // ── Orquestador: prueba cada estrategia en orden hasta que una responda ──
+    async function fetchAllSmart() {
+        const strategies = [
+            ['bridge-local',  () => fetchViaBridge(LOCAL_BRIDGE)],
+            ['bridge-render', () => fetchViaBridge(BRIDGE_URL)],
+            ['espn-directo',  fetchAllDirect],
+            ...CORS_PROXIES.map((buildUrl, i) => [`proxy-${i}`, () => fetchAllViaProxy(buildUrl)]),
+        ];
+        for (const [name, fn] of strategies) {
+            try {
+                const all = await fn();
+                console.log(`✅ ${name} OK → ${all.length} partidos`);
+                el.sourceBadge.textContent = ''; // no molestar en producción; dejar log en consola
+                return all;
+            } catch (e) {
+                console.warn(`⚠️ ${name} falló:`, e.message);
+            }
+        }
+        console.error('❌ Todas las fuentes fallaron');
+        return [];
+    }
+
+    // ── Logo de competición: se cachea (bridge lo sirve en /logos; si no, se pide a ESPN) ──
+    async function getCompetitionLogo(compMeta) {
+        if (state.logoCache[compMeta.slug] !== undefined) return state.logoCache[compMeta.slug];
+        try {
+            const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${compMeta.slug}/scoreboard?_t=${Date.now()}`;
+            const r = await fetch(url, { cache: 'no-store' });
+            const data = await r.json();
+            const href = data?.leagues?.[0]?.logos?.[0]?.href || null;
+            state.logoCache[compMeta.slug] = href;
+            return href;
+        } catch (e) {
+            state.logoCache[compMeta.slug] = null;
+            return null;
+        }
+    }
+
+    // ── Elige el partido a mostrar: en vivo > próximo > último jugado ──
+    function pickMatch(allEvents) {
+        const now = Date.now();
+        const withTs = allEvents.map(e => ({ ...e, ts: new Date(e.date).getTime() }));
+        const live = withTs.filter(e => e.status === 'in').sort((a, b) => a.ts - b.ts);
+        if (live.length) return live[0];
+        const upcoming = withTs.filter(e => e.status === 'pre' && e.ts >= now).sort((a, b) => a.ts - b.ts);
+        if (upcoming.length) return upcoming[0];
+        const played = withTs.filter(e => e.status === 'post').sort((a, b) => b.ts - a.ts);
+        if (played.length) return played[0];
+        return null;
+    }
+
+    function fmtTime(dateStr) {
+        return new Date(dateStr).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+    }
+    function fmtDate(dateStr) {
+        return new Date(dateStr).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' });
+    }
+    function isToday(dateStr) {
+        const d = new Date(dateStr), n = new Date();
+        return d.toDateString() === n.toDateString();
+    }
+
+    async function render(m) {
+        const compMeta = CONFIG.competitions.find(c => c.slug === m.competitionSlug) || CONFIG.competitions[0];
+
+        // ── Tema visual según competición ──
+        el.board.dataset.comp = m.competitionKey;
+        el.board.style.setProperty('--primary', m.theme?.primary || compMeta.primary);
+        el.board.style.setProperty('--secondary', m.theme?.secondary || compMeta.secondary);
+        el.board.style.setProperty('--accent', m.theme?.accent || compMeta.accent);
+
+        const logoHref = await getCompetitionLogo(compMeta);
+        if (logoHref) { el.compLogo.src = logoHref; el.compLogo.style.display = 'block'; }
+
+        // ── Escudos y códigos de equipo ──
+        // Prioridad: escudo local (bajado por fetch_crests.py) → link en vivo de ESPN
+        setTeamLogo(el.homeLogo, m.home);
+        setTeamLogo(el.awayLogo, m.away);
+        el.homeCode.textContent = (m.home.abbr || '').toUpperCase();
+        el.awayCode.textContent = (m.away.abbr || '').toUpperCase();
+
+        // ── Marcador ──
+        const hs = m.home.score != null ? String(m.home.score) : '-';
+        const as = m.away.score != null ? String(m.away.score) : '-';
+        if (m.status === 'pre') {
+            el.homeScore.textContent = '-'; el.awayScore.textContent = '-';
+        } else {
+            if (state.prevHomeScore !== null && hs !== state.prevHomeScore) flashGoal(el.homeScore);
+            if (state.prevAwayScore !== null && as !== state.prevAwayScore) flashGoal(el.awayScore);
+            el.homeScore.textContent = hs; el.awayScore.textContent = as;
+        }
+        state.prevHomeScore = hs; state.prevAwayScore = as;
+
+        // ── Estado / hora ──
+        el.statusBlock.classList.remove('live');
+        if (m.status === 'pre') {
+            el.statusBlock.innerHTML = isToday(m.date) ? fmtTime(m.date) : fmtDate(m.date);
+        } else if (m.status === 'in') {
+            el.statusBlock.classList.add('live');
+            el.statusBlock.innerHTML = `<span class="live-dot"></span>${m.halftime ? 'DESC.' : (m.clock || 'EN VIVO')}`;
+        } else {
+            el.statusBlock.textContent = 'FINAL';
+        }
+
+        // ── Subtítulo: competición + jornada/fase ──
+        el.subtitle.textContent = `${m.competitionName}${m.roundName ? ' · ' + m.roundName : ''}`;
+        el.subtitle.classList.add('ready');
+
+        el.board.classList.add('ready');
+    }
+
+    // Usa el escudo local (window.TEAM_CRESTS, generado por fetch_crests.py)
+    // si existe para ese equipo; si no, cae al link en vivo que trae la API.
+    function setTeamLogo(imgEl, side) {
+        const local = window.TEAM_CRESTS && side.id ? window.TEAM_CRESTS[String(side.id)] : null;
+        imgEl.src = local || side.logo || '';
+    }
+
+    function flashGoal(scoreEl) {
+        scoreEl.classList.remove('pulse'); void scoreEl.offsetWidth;
+        scoreEl.classList.add('pulse');
+        el.board.classList.remove('flash-goal'); void el.board.offsetWidth;
+        el.board.classList.add('flash-goal');
+    }
+
+    async function poll() {
+        try {
+            const all = await fetchAllSmart();
+            if (!all.length) { console.warn('⚠️ Sin datos de calendario del Barça'); return; }
+            const picked = pickMatch(all);
+            if (!picked) { console.warn('⚠️ No se encontró partido para mostrar'); return; }
+            await render(picked);
+        } catch (err) {
+            console.error('❌ Error en poll():', err);
+        }
+    }
+
+    console.log(`🚀 Overlay Barça iniciado | bridges: local=${LOCAL_BRIDGE} render=${BRIDGE_URL}`);
+    poll();
+    setInterval(poll, CONFIG.pollIntervalMs);
+</script>
+</body>
+</html>
