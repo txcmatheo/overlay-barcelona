@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Preview — Diseños por competición</title>
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700&display=swap');
+    * { box-sizing: border-box; }
+    body {
+        margin: 0; padding: 40px;
+        background: #1b1e26;
+        font-family: 'Barlow Condensed', sans-serif;
+        display: flex; flex-wrap: wrap; gap: 32px;
+        align-items: flex-start;
+    }
+    .preview-item { display: flex; flex-direction: column; gap: 8px; }
+    .preview-label {
+        color: #8a8f9c; font-size: 13px; font-weight: 700;
+        text-transform: uppercase; letter-spacing: 1px;
+    }
+
+    /* ───────────────────────── CONTENEDOR (copiado de barca-overlay.html) ───────────────────────── */
+    .board {
+        --primary:   #a50044;
+        --secondary: #004d98;
+        --accent:    #ffed02;
+        display: grid;
+        grid-template-columns: 74px 168px 56px;
+        width: fit-content;
+        border-radius: 8px;
+        overflow: hidden;
+        box-shadow: 0 8px 28px rgba(0,0,0,0.55);
+        border: 1px solid rgba(255,255,255,0.08);
+        position: relative;
+    }
+    .comp-block, .status-block {
+        display: flex; align-items: center; justify-content: center;
+        position: relative; overflow: hidden;
+    }
+    .comp-block { background: var(--primary); min-height: 40px; }
+    .comp-block img {
+        height: 26px; max-width: 52px; object-fit: contain;
+        filter: drop-shadow(0 1px 3px rgba(0,0,0,.5));
+        position: relative; z-index: 2;
+    }
+    .comp-block .comp-fallback {
+        position: relative; z-index: 2;
+        color: #fff; font-weight: 800; font-size: 12px; letter-spacing: .5px;
+        text-align: center; line-height: 1.1; padding: 0 4px;
+    }
+    .status-block {
+        background: #0a0a0a; color: #fff; font-weight: 800;
+        font-size: 19px; letter-spacing: 0.5px; min-height: 40px;
+    }
+
+    .board[data-comp="ucl"] .comp-block::before {
+        content:''; position:absolute; inset:0; z-index:1; opacity:.35;
+        background-image: radial-gradient(rgba(255,255,255,.55) 1px, transparent 1.4px);
+        background-size: 9px 9px;
+    }
+    .board[data-comp="copa"] .comp-block {
+        clip-path: polygon(0 0, 100% 0, 100% 78%, 50% 100%, 0 78%);
+    }
+    .board[data-comp="supercopa"] .comp-block {
+        background: linear-gradient(180deg, #d2001f 0%, #a3001a 100%);
+    }
+    .board[data-comp="supercopa"] .comp-block::before,
+    .board[data-comp="supercopa"] .comp-block::after {
+        content: ''; position: absolute; z-index: 1;
+        top: 4px; bottom: 4px; width: 12px; background: #7c0013;
+    }
+    .board[data-comp="supercopa"] .comp-block::before {
+        left: 0; clip-path: polygon(0 0, 100% 22%, 100% 78%, 0 100%);
+    }
+    .board[data-comp="supercopa"] .comp-block::after {
+        right: 0; clip-path: polygon(100% 0, 0 22%, 0 78%, 100% 100%);
+    }
+
+    .team-block {
+        display: flex; align-items: center; gap: 8px;
+        background: #12151c; color: #fff; padding: 0 12px;
+        font-size: 21px; font-weight: 700; letter-spacing: 1.5px;
+        min-height: 40px;
+        border-left: 1px solid rgba(255,255,255,.05);
+        border-right: 1px solid rgba(255,255,255,.05);
+    }
+    .team-block img { width: 26px; height: 26px; object-fit: contain; flex-shrink: 0; }
+    .team-block .code { white-space: nowrap; }
+    .team-block.home { border-bottom: 1px solid rgba(255,255,255,.06); }
+
+    .score-block {
+        display: flex; align-items: center; justify-content: center;
+        background: #fff; color: #0a0a0a; font-size: 25px; font-weight: 900;
+        min-height: 40px; position: relative;
+    }
+    .score-block.home { border-bottom: 2px solid var(--divider, #ddd); }
+
+    .board::after {
+        content:''; position: absolute; top: 0; bottom: 0; left: 74px;
+        width: 3px;
+        background: linear-gradient(180deg, var(--primary), var(--secondary));
+        z-index: 5;
+    }
+
+    .subtitle {
+        margin-top: 6px; font-size: 13px; font-weight: 700; letter-spacing: 1.2px;
+        color: #fff; text-transform: uppercase;
+        background: rgba(0,0,0,0.55); padding: 3px 10px; border-radius: 4px;
+        width: fit-content;
+    }
+    /* Diseño especial Champions League (estilo transmisión UEFA) */
+    .board-ucl {
+        display: flex; align-items: stretch; height: 40px;
+        width: fit-content; border-radius: 6px; overflow: hidden;
+        box-shadow: 0 8px 28px rgba(0,0,0,0.55);
+        border: 1px solid rgba(255,255,255,0.08);
+    }
+    .ucl-left {
+        display: flex; align-items: center; gap: 8px;
+        background: #0a0a0a; color: #fff; padding: 0 14px;
+        font-weight: 800; font-size: 17px; letter-spacing: .5px; white-space: nowrap;
+    }
+    .ucl-left img { height: 20px; width: 20px; object-fit: contain; }
+    .ucl-mid {
+        display: flex; align-items: stretch;
+        background: linear-gradient(180deg, #0e1a4b, #00206b); color: #fff;
+    }
+    .ucl-code { display: flex; align-items: center; padding: 0 14px; font-weight: 800; font-size: 19px; letter-spacing: 1.5px; }
+    .ucl-scores { display: flex; align-items: center; gap: 6px; padding: 0 4px; font-weight: 900; font-size: 21px; }
+    .ucl-scores .sep { opacity: .5; font-weight: 600; font-size: 16px; }
+    .ucl-chevron { width: 13px; align-self: stretch; background: rgba(255,255,255,.14); flex-shrink: 0; }
+    .ucl-chevron-l { clip-path: polygon(35% 0, 100% 0, 65% 100%, 0 100%); }
+    .ucl-chevron-r { clip-path: polygon(0 0, 65% 0, 100% 100%, 35% 100%); }
+    .ucl-accent { width: 5px; flex-shrink: 0; background: #e2001a; }
+
+    /* Diseño especial Copa del Rey (estilo estadio) */
+    .board-copa { display: flex; flex-direction: column; width: fit-content; border-radius: 6px; overflow: hidden; box-shadow: 0 8px 28px rgba(0,0,0,0.55); border: 1px solid rgba(255,255,255,0.08); }
+    .copa-row {
+        display: flex; align-items: stretch; height: 42px; position: relative;
+        background: radial-gradient(120% 160% at 50% -30%, rgba(255,255,255,.08), transparent 60%),
+                    repeating-linear-gradient(90deg, rgba(255,255,255,.05) 0 2px, transparent 2px 26px), #1c1f22;
+    }
+    .copa-team { display: flex; align-items: center; gap: 8px; padding: 0 14px; color: #fff; font-weight: 800; font-size: 18px; letter-spacing: 1.2px; }
+    .copa-team.home { background: #7a0019; }
+    .copa-team.away { background: #111111; justify-content: flex-end; }
+    .copa-score { display: flex; align-items: center; justify-content: center; width: 34px; color: #fff; font-weight: 900; font-size: 22px; }
+    .copa-score.home { background: #7a0019; }
+    .copa-score.away { background: #111111; }
+    .copa-badge {
+        display: flex; align-items: center; justify-content: center; width: 40px; flex-shrink: 0;
+        background: #fff; clip-path: polygon(50% 0%, 100% 20%, 100% 65%, 50% 100%, 0% 65%, 0% 20%);
+        color: #7a0019; font-weight: 900; font-size: 9px;
+    }
+    .copa-clock { display: flex; align-items: center; justify-content: center; height: 24px; color: #fff; font-weight: 800; font-size: 14px; letter-spacing: 1px; background: #7a0019; }
+
+    /* Diseño especial Supercopa de España */
+    .board-supercopa { display: flex; align-items: stretch; gap: 8px; width: fit-content; }
+    .sc-bar { display: flex; align-items: stretch; height: 40px; border-radius: 6px; overflow: hidden; box-shadow: 0 8px 28px rgba(0,0,0,0.55); }
+    .sc-accent { width: 8px; flex-shrink: 0; display: flex; }
+    .sc-accent .layer { flex: 1; }
+    .sc-accent-home .layer:nth-child(1) { background: #a50044; }
+    .sc-accent-home .layer:nth-child(2) { background: #004d98; }
+    .sc-accent-away .layer:nth-child(1) { background: #ffffff; }
+    .sc-accent-away .layer:nth-child(2) { background: #cfa935; }
+    .sc-mono { display: flex; align-items: center; justify-content: center; width: 18px; flex-shrink: 0; position: relative; z-index: 2; }
+    .sc-mono img { height: 44px; width: auto; object-fit: contain; }
+    .sc-mono-r img { transform: scaleX(-1); }
+    .sc-team { display: flex; align-items: center; padding: 0 14px; background: #111318; color: #fff; font-weight: 800; font-size: 19px; letter-spacing: 1.2px; position: relative; z-index: 1; }
+    .sc-scores { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 10px; background: #e2001a; }
+    .sc-score { color: #fff; font-weight: 900; font-size: 27px; min-width: 18px; text-align: center;
+        -webkit-text-stroke: 0.6px #fff; text-shadow: 0 1px 1px rgba(0,0,0,.25); }
+    .sc-badge {
+        display: flex; align-items: center; justify-content: center; width: 38px; height: 38px;
+        flex-shrink: 0; margin: 0 2px;
+    }
+    .sc-badge img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+    .sc-clock-pill { display: flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border-radius: 6px; background: #fff; color: #0a0a0a; font-weight: 900; font-size: 20px; letter-spacing: .5px; box-shadow: 0 8px 28px rgba(0,0,0,0.55); }
+</style>
+</head>
+
+<body>
+
+    <!-- LaLiga -->
+    <div class="preview-item">
+        <div class="preview-label">LaLiga</div>
+        <div class="board" data-comp="laliga" style="--primary:#e2001a;--secondary:#0a0a0a;--accent:#ffcc00;">
+            <div class="comp-block"><span class="comp-fallback">LALIGA</span></div>
+            <div class="team-block home"><img src="assets/crests/3751.png" referrerpolicy="no-referrer"><span class="code">ELC</span></div>
+            <div class="score-block home">-</div>
+            <div class="status-block">23/8</div>
+            <div class="team-block away"><img src="assets/crests/83.png" referrerpolicy="no-referrer"><span class="code">BAR</span></div>
+            <div class="score-block away">-</div>
+        </div>
+        <div class="subtitle">Jornada 1</div>
+    </div>
+
+    <!-- Champions League — nuevo diseño horizontal estilo transmisión UEFA -->
+    <div class="preview-item">
+        <div class="preview-label">Champions League (nuevo diseño)</div>
+        <div class="board-ucl">
+            <div class="ucl-left">
+                <span class="live-dot" style="width:7px;height:7px;border-radius:50%;background:#ff3b3b;display:inline-block;"></span>
+                <span>15:17</span>
+            </div>
+            <div class="ucl-mid">
+                <span class="ucl-code">BAR</span>
+                <div class="ucl-chevron ucl-chevron-l"></div>
+                <div class="ucl-scores"><span>2</span><span class="sep">-</span><span>1</span></div>
+                <div class="ucl-chevron ucl-chevron-r"></div>
+                <span class="ucl-code">RIV</span>
+            </div>
+            <div class="ucl-accent"></div>
+        </div>
+        <div class="subtitle">Fase de liga · Jornada 3</div>
+    </div>
+
+    <!-- Copa del Rey — nuevo diseño estilo estadio -->
+    <div class="preview-item">
+        <div class="preview-label">Copa del Rey (nuevo diseño)</div>
+        <div class="board-copa">
+            <div class="copa-row">
+                <div class="copa-team home"><span>ATM</span></div>
+                <div class="copa-score home">2</div>
+                <div class="copa-badge">COPA</div>
+                <div class="copa-score away">0</div>
+                <div class="copa-team away"><span>BAR</span></div>
+            </div>
+            <div class="copa-clock">22:40</div>
+        </div>
+        <div class="subtitle">Dieciseisavos</div>
+    </div>
+
+    <!-- Supercopa de España — nuevo diseño (acento Barça + franja roja + reloj en píldora) -->
+    <div class="preview-item">
+        <div class="preview-label">Supercopa de España (nuevo diseño)</div>
+        <div class="board-supercopa">
+            <div class="sc-bar">
+                <div class="sc-accent sc-accent-home"><div class="layer"></div><div class="layer"></div></div>
+                <div class="sc-team home"><span>FCB</span></div>
+                <div class="sc-mono sc-mono-l"><img src="assets/moñosupercopaespaña.png" alt=""></div>
+                <div class="sc-scores">
+                    <span class="sc-score">1</span>
+                    <div class="sc-badge">
+                        <img src="assets/logosupercopadeespaña.png" alt="Supercopa de España">
+                    </div>
+                    <span class="sc-score">0</span>
+                </div>
+                <div class="sc-mono sc-mono-r"><img src="assets/moñosupercopaespaña.png" alt=""></div>
+                <div class="sc-team away"><span>RMA</span></div>
+                <div class="sc-accent sc-accent-away"><div class="layer"></div><div class="layer"></div></div>
+            </div>
+            <div class="sc-clock-pill">40:49</div>
+        </div>
+        <div class="subtitle">Semifinal</div>
+    </div>
+
+</body>
+</html>
