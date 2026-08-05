@@ -109,50 +109,60 @@
         background: rgba(0,0,0,0.55); padding: 3px 10px; border-radius: 4px;
         width: fit-content;
     }
-    /* Diseño especial Champions League (estilo transmisión UEFA) */
-    .board-ucl {
-        display: flex; align-items: stretch; height: 40px;
-        width: fit-content; border-radius: 6px; overflow: hidden;
+    /* Diseño especial Champions League (estilo transmisión UEFA, ajustado al marcador oficial) */
+    .board-ucl2 {
+        display: flex; align-items: center; gap: 2px; height: 44px; width: fit-content;
+        font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+    }
+    .ucl2-badge {
+        display: flex; align-items: center; justify-content: center;
+        width: 44px; height: 44px; flex-shrink: 0; border-radius: 4px;
+        background: #0d2ff2;
         box-shadow: 0 8px 28px rgba(0,0,0,0.55);
-        border: 1px solid rgba(255,255,255,0.08);
     }
-    .ucl-left {
-        display: flex; align-items: center; gap: 8px;
-        background: #0a0a0a; color: #fff; padding: 0 14px;
-        font-weight: 800; font-size: 17px; letter-spacing: .5px; white-space: nowrap;
+    .ucl2-badge img { width: 32px; height: 32px; object-fit: contain; filter: brightness(0) invert(1); }
+    .ucl2-badge-fallback { color: #fff; font-weight: 800; font-size: 10px; letter-spacing: .5px; }
+    .ucl2-clock {
+        display: flex; align-items: center; justify-content: center;
+        height: 44px; padding: 0 16px; flex-shrink: 0; border-radius: 4px;
+        background: #fff; color: #0a0a0a; font-weight: 700; font-size: 26px; letter-spacing: 0;
+        box-shadow: 0 8px 28px rgba(0,0,0,0.55);
     }
-    .ucl-left img { height: 20px; width: 20px; object-fit: contain; }
-    .ucl-mid {
-        display: flex; align-items: stretch;
-        background: linear-gradient(180deg, #0e1a4b, #00206b); color: #fff;
+    .ucl2-accent { width: 8px; height: 44px; border-radius: 2px; flex-shrink: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .ucl2-accent .layer { flex: 1; }
+    .ucl2-accent-home .layer:nth-child(1) { background: #a50044; }
+    .ucl2-accent-home .layer:nth-child(2) { background: #004d98; }
+    .ucl2-accent-away .layer:nth-child(1) { background: #ffffff; }
+    .ucl2-accent-away .layer:nth-child(2) { background: #111111; }
+    .ucl2-mid {
+        display: flex; align-items: center; height: 44px; border-radius: 4px;
+        background: linear-gradient(90deg, #2319a5 0%, #0b0185 45%, #0b0185 55%, #2319a5 100%); color: #fff;
+        box-shadow: 0 8px 28px rgba(0,0,0,0.55); overflow: hidden;
     }
-    .ucl-code { display: flex; align-items: center; padding: 0 14px; font-weight: 800; font-size: 19px; letter-spacing: 1.5px; }
-    .ucl-scores { display: flex; align-items: center; gap: 6px; padding: 0 4px; font-weight: 900; font-size: 21px; }
-    .ucl-scores .sep { opacity: .5; font-weight: 600; font-size: 16px; }
-    .ucl-chevron { width: 13px; align-self: stretch; background: rgba(255,255,255,.14); flex-shrink: 0; }
-    .ucl-chevron-l { clip-path: polygon(35% 0, 100% 0, 65% 100%, 0 100%); }
-    .ucl-chevron-r { clip-path: polygon(0 0, 65% 0, 100% 100%, 35% 100%); }
-    .ucl-accent { width: 5px; flex-shrink: 0; background: #e2001a; }
-
-    /* Diseño especial Copa del Rey (estilo estadio) */
-    .board-copa { display: flex; flex-direction: column; width: fit-content; border-radius: 6px; overflow: hidden; box-shadow: 0 8px 28px rgba(0,0,0,0.55); border: 1px solid rgba(255,255,255,0.08); }
-    .copa-row {
-        display: flex; align-items: stretch; height: 42px; position: relative;
-        background: radial-gradient(120% 160% at 50% -30%, rgba(255,255,255,.08), transparent 60%),
-                    repeating-linear-gradient(90deg, rgba(255,255,255,.05) 0 2px, transparent 2px 26px), #1c1f22;
+    .ucl2-code { padding: 0 16px; font-weight: 700; font-size: 22px; letter-spacing: .5px; white-space: nowrap; }
+    .ucl2-score { padding: 0 10px; font-weight: 700; font-size: 26px; min-width: 16px; text-align: center; }
+    .ucl2-sep {
+        width: 1px; height: 24px; flex-shrink: 0;
+        background: linear-gradient(to bottom, rgba(255,255,255,0) 0%, rgba(255,255,255,.55) 50%, rgba(255,255,255,0) 100%);
     }
-    .copa-team { display: flex; align-items: center; gap: 8px; padding: 0 14px; color: #fff; font-weight: 800; font-size: 18px; letter-spacing: 1.2px; }
-    .copa-team.home { background: #7a0019; }
-    .copa-team.away { background: #111111; justify-content: flex-end; }
-    .copa-score { display: flex; align-items: center; justify-content: center; width: 34px; color: #fff; font-weight: 900; font-size: 22px; }
-    .copa-score.home { background: #7a0019; }
-    .copa-score.away { background: #111111; }
-    .copa-badge {
-        display: flex; align-items: center; justify-content: center; width: 40px; flex-shrink: 0;
-        background: #fff; clip-path: polygon(50% 0%, 100% 20%, 100% 65%, 50% 100%, 0% 65%, 0% 20%);
-        color: #7a0019; font-weight: 900; font-size: 9px;
+    .ucl2-chevron {
+        position: relative; width: 14px; height: 44px; flex-shrink: 0;
     }
-    .copa-clock { display: flex; align-items: center; justify-content: center; height: 24px; color: #fff; font-weight: 800; font-size: 14px; letter-spacing: 1px; background: #7a0019; }
+    .ucl2-chevron::before, .ucl2-chevron::after {
+        content: ''; position: absolute; right: 2px; width: 4px; height: 50%;
+        filter: blur(1px);
+    }
+    .ucl2-chevron::before {
+        top: 0; transform-origin: bottom right; transform: rotate(-30deg);
+        border-radius: 4px 4px 0 0;
+        background: linear-gradient(to bottom, rgba(167,163,219,0) 0%, rgba(167,163,219,.6) 100%);
+    }
+    .ucl2-chevron::after {
+        bottom: 0; transform-origin: top right; transform: rotate(30deg);
+        border-radius: 0 0 4px 4px;
+        background: linear-gradient(to top, rgba(167,163,219,0) 0%, rgba(167,163,219,.6) 100%);
+    }
+    .ucl2-chevron-left { transform: scaleX(-1); }
 
     /* Diseño especial Supercopa de España */
     .board-supercopa { display: flex; align-items: stretch; gap: 8px; width: fit-content; }
@@ -163,7 +173,7 @@
     .sc-accent-home .layer:nth-child(2) { background: #004d98; }
     .sc-accent-away .layer:nth-child(1) { background: #ffffff; }
     .sc-accent-away .layer:nth-child(2) { background: #cfa935; }
-    .sc-mono { display: flex; align-items: center; justify-content: center; width: 18px; flex-shrink: 0; position: relative; z-index: 2; }
+    .sc-mono { display: flex; align-items: center; justify-content: center; width: 18px; flex-shrink: 0; position: relative; z-index: 2; background: #111318; }
     .sc-mono img { height: 44px; width: auto; object-fit: contain; }
     .sc-mono-r img { transform: scaleX(-1); }
     .sc-team { display: flex; align-items: center; padding: 0 14px; background: #111318; color: #fff; font-weight: 800; font-size: 19px; letter-spacing: 1.2px; position: relative; z-index: 1; }
@@ -176,6 +186,20 @@
     }
     .sc-badge img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
     .sc-clock-pill { display: flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border-radius: 6px; background: #fff; color: #0a0a0a; font-weight: 900; font-size: 20px; letter-spacing: .5px; box-shadow: 0 8px 28px rgba(0,0,0,0.55); }
+
+    /* Diseño especial Copa del Rey — nuevo (calcado a la referencia: barra + FCB negro + centro grana + RMA negro + reloj aparte) */
+    .board-copa2 { display: flex; align-items: stretch; gap: 8px; width: fit-content; }
+    .copa2-bar { display: flex; align-items: stretch; height: 40px; border-radius: 6px; overflow: hidden; box-shadow: 0 8px 28px rgba(0,0,0,0.55); }
+    .copa2-accent { width: 8px; flex-shrink: 0; display: flex; }
+    .copa2-accent svg { width: 100%; height: 100%; display: block; }
+    .copa2-accent.away svg { transform: scaleX(-1); }
+    .copa2-team { display: flex; align-items: center; padding: 0 14px; background: #111318; color: #fff; font-weight: 800; font-size: 19px; letter-spacing: 1.2px; }
+    .copa2-center { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; background: linear-gradient(180deg, #e0114c 0%, #b8003c 100%); }
+    .copa2-score { color: #fff; font-weight: 900; font-size: 27px; min-width: 18px; text-align: center;
+        -webkit-text-stroke: 0.5px #fff; text-shadow: 0 1px 1px rgba(0,0,0,.25); }
+    .copa2-badge { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex-shrink: 0; }
+    .copa2-badge img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+    .copa2-clock { display: flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border-radius: 6px; background: #fff; color: #0a0a0a; font-weight: 900; font-size: 20px; letter-spacing: .5px; box-shadow: 0 8px 28px rgba(0,0,0,0.55); }
 </style>
 </head>
 
@@ -198,37 +222,22 @@
     <!-- Champions League — nuevo diseño horizontal estilo transmisión UEFA -->
     <div class="preview-item">
         <div class="preview-label">Champions League (nuevo diseño)</div>
-        <div class="board-ucl">
-            <div class="ucl-left">
-                <span class="live-dot" style="width:7px;height:7px;border-radius:50%;background:#ff3b3b;display:inline-block;"></span>
-                <span>15:17</span>
+        <div class="board-ucl2">
+            <div class="ucl2-badge"><img src="assets/logochampions.png" alt="UEFA Champions League" onerror="this.style.display='none'; this.nextElementSibling.style.display='';"><span class="ucl2-badge-fallback" style="display:none;">UCL</span></div>
+            <div class="ucl2-clock">14:28</div>
+            <div class="ucl2-accent ucl2-accent-home"><div class="layer"></div><div class="layer"></div></div>
+            <div class="ucl2-mid">
+                <span class="ucl2-code">BAR</span>
+                <div class="ucl2-chevron"></div>
+                <span class="ucl2-score">1</span>
+                <div class="ucl2-sep"></div>
+                <span class="ucl2-score">1</span>
+                <div class="ucl2-chevron ucl2-chevron-left"></div>
+                <span class="ucl2-code">NEW</span>
             </div>
-            <div class="ucl-mid">
-                <span class="ucl-code">BAR</span>
-                <div class="ucl-chevron ucl-chevron-l"></div>
-                <div class="ucl-scores"><span>2</span><span class="sep">-</span><span>1</span></div>
-                <div class="ucl-chevron ucl-chevron-r"></div>
-                <span class="ucl-code">RIV</span>
-            </div>
-            <div class="ucl-accent"></div>
+            <div class="ucl2-accent ucl2-accent-away"><div class="layer"></div><div class="layer"></div></div>
         </div>
         <div class="subtitle">Fase de liga · Jornada 3</div>
-    </div>
-
-    <!-- Copa del Rey — nuevo diseño estilo estadio -->
-    <div class="preview-item">
-        <div class="preview-label">Copa del Rey (nuevo diseño)</div>
-        <div class="board-copa">
-            <div class="copa-row">
-                <div class="copa-team home"><span>ATM</span></div>
-                <div class="copa-score home">2</div>
-                <div class="copa-badge">COPA</div>
-                <div class="copa-score away">0</div>
-                <div class="copa-team away"><span>BAR</span></div>
-            </div>
-            <div class="copa-clock">22:40</div>
-        </div>
-        <div class="subtitle">Dieciseisavos</div>
     </div>
 
     <!-- Supercopa de España — nuevo diseño (acento Barça + franja roja + reloj en píldora) -->
@@ -255,5 +264,46 @@
         <div class="subtitle">Semifinal</div>
     </div>
 
+    <!-- Copa del Rey — nuevo diseño calcado a la referencia -->
+    <div class="preview-item">
+        <div class="preview-label">Copa del Rey (nuevo diseño)</div>
+        <div class="board-copa2">
+            <div class="copa2-bar">
+                <div class="copa2-accent">
+                    <svg viewBox="0 0 14 44" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                            <linearGradient id="copa2AccentGrad" x1="0" y1="0" x2="1" y2="0">
+                                <stop offset="50%" stop-color="#004d98"/>
+                                <stop offset="50%" stop-color="#a50044"/>
+                            </linearGradient>
+                        </defs>
+                        <path d="M0,0 L14,0 L14,30 C13.7,36 13.3,41 13,44 C8,40 3,35 0,28 Z" fill="url(#copa2AccentGrad)"/>
+                    </svg>
+                </div>
+                <div class="copa2-team home"><span>FCB</span></div>
+                <div class="copa2-center">
+                    <span class="copa2-score">1</span>
+                    <div class="copa2-badge">
+                        <img src="assets/logocopadelrey.png" alt="Copa del Rey">
+                    </div>
+                    <span class="copa2-score">0</span>
+                </div>
+                <div class="copa2-team away"><span>RMA</span></div>
+                <div class="copa2-accent away">
+                    <svg viewBox="0 0 14 44" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                            <linearGradient id="copa2AccentGradAway" x1="0" y1="0" x2="1" y2="0">
+                                <stop offset="50%" stop-color="#cfa935"/>
+                                <stop offset="50%" stop-color="#ffffff"/>
+                            </linearGradient>
+                        </defs>
+                        <path d="M0,0 L14,0 L14,30 C13.7,36 13.3,41 13,44 C8,40 3,35 0,28 Z" fill="url(#copa2AccentGradAway)"/>
+                    </svg>
+                </div>
+            </div>
+            <div class="copa2-clock">48:52</div>
+        </div>
+        <div class="subtitle">Dieciseisavos</div>
+    </div>
 </body>
 </html>
