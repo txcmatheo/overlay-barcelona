@@ -167,6 +167,53 @@ def fetch_competition_logo(slug):
         return None
 
 
+def espn_key_events(slug, match_id):
+    """Trae goles/tarjetas del partido puntual vía el endpoint de resumen
+    de ESPN (el de calendario no las incluye). Se cachea poco tiempo,
+    igual que el resto de los datos en vivo."""
+    cache_key = f"events-{slug}-{match_id}"
+    cached = _cache.get(cache_key)
+    now = time.time()
+    if cached and now - cached[0] < CACHE_SECONDS:
+        return cached[1]
+    url = f"{ESPN_BASE}/{slug}/summary?event={match_id}"
+    try:
+        data = get_json(url)
+    except SourceError:
+        return cached[1] if cached else []
+    raw = data.get("keyEvents") or []
+    events = []
+    for i, ev in enumerate(raw):
+        type_text = ((ev.get("type") or {}).get("text") or ev.get("text") or "").lower()
+        # Misma clasificación que el JS del overlay (goal / goal-own /
+        # yellow / red), para que da igual qué fuente responda.
+        if "own goal" in type_text:
+            kind = "goal-own"
+        elif "goal kick" in type_text:
+            continue  # no es un gol
+        elif "goal" in type_text or "penalty - scored" in type_text:
+            kind = "goal"
+        elif "yellow card" in type_text:
+            kind = "yellow"
+        elif "red card" in type_text:
+            kind = "red"
+        else:
+            continue  # solo nos interesan goles/tarjetas
+        athletes = ev.get("athletesInvolved") or []
+        is_goal = kind in ("goal", "goal-own")
+        clock = ev.get("clock") or {}
+        events.append({
+            "id": str(ev.get("id") or f"{match_id}-{i}"),
+            "type": kind,
+            "teamId": (ev.get("team") or {}).get("id"),
+            "player": athletes[0].get("displayName") if athletes else None,
+            "assist": (athletes[1].get("displayName") if is_goal and len(athletes) > 1 else None),
+            "minute": clock.get("displayValue") or clock.get("value"),
+        })
+    _cache[cache_key] = (now, events)
+    return events
+
+
 def all_matches():
     matches = []
     errors = []
@@ -194,11 +241,19 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/logos":
                 logos = {slug: fetch_competition_logo(slug) for slug in COMPETITIONS}
                 self.send_json({"logos": logos})
+            elif path == "/events":
+                qs = urllib.parse.parse_qs(parsed.query)
+                match_id = (qs.get("id") or [None])[0]
+                slug = (qs.get("slug") or [None])[0]
+                if not match_id or slug not in COMPETITIONS:
+                    self.send_json({"error": "faltan parámetros id/slug válidos"}, 400)
+                else:
+                    self.send_json({"events": espn_key_events(slug, match_id)})
             elif path in ("/", "/health"):
                 matches, errors = all_matches()
                 self.send_json({"status": "ok", "provider": "espn", "free": True,
                                  "count": len(matches), "tokenRequired": False,
-                                 "endpoints": ["/match", "/logos"]})
+                                 "endpoints": ["/match", "/logos", "/events?id=&slug="]})
             else:
                 self.send_json({"error": "Not found"}, 404)
         except Exception as exc:

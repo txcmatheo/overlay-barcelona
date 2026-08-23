@@ -23,7 +23,11 @@
         top: 50%; left: 50%;
         transform: translate(-50%, -50%) scale(var(--stage-scale, 1));
         transform-origin: center center;
-        padding: 14px;
+        /* Padding generoso: el destello de gol (board-goal) proyecta un
+           box-shadow de hasta ~52px más allá del borde del tablero, y el
+           padding necesita cubrir eso o quedaría recortado por los bordes
+           de la ventana del Browser Source. */
+        padding: 60px;
         width: fit-content;
     }
 
@@ -193,6 +197,51 @@
         0%,100% { box-shadow: 0 8px 28px rgba(0,0,0,.55); }
         35%     { box-shadow: 0 0 42px 10px var(--accent, #ffed02); }
     }
+
+    /* ── Destello del marcador entero al haber tarjeta (amarilla/roja) ── */
+    .board.flash-card, .board-ucl2.flash-card, .board-supercopa.flash-card, .board-copa2.flash-card {
+        animation: board-card 1s ease;
+    }
+    @keyframes board-card {
+        0%,100% { box-shadow: 0 8px 28px rgba(0,0,0,.55); }
+        35%     { box-shadow: 0 0 42px 10px var(--card-glow, #ffcc00); }
+    }
+
+    /* ── Aviso flotante de evento (gol / gol en propia / tarjetas),
+       aparece arriba del marcador. Mismo patrón que "overlay mundial"
+       (ícono + título + detalle en dos líneas) pero con identidad
+       visual del Barça: gradiente grana-blau para el gol, acento
+       dorado, y las tarjetas conservan su color semáforo. ── */
+    #eventToast {
+        position: absolute;
+        left: 50%; bottom: 100%;
+        margin-bottom: 10px;
+        display: flex; align-items: center; gap: 10px;
+        padding: 7px 16px 7px 12px;
+        border-radius: 10px;
+        font-family: 'Barlow Condensed', sans-serif;
+        white-space: nowrap;
+        box-shadow: 0 8px 24px rgba(0,0,0,.5);
+        opacity: 0; pointer-events: none;
+        transform: translate(-50%, 8px) scale(.9);
+        transition: opacity .3s ease, transform .3s ease;
+        z-index: 20;
+    }
+    #eventToast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+    #eventToast .et-icon { font-size: 26px; line-height: 1; flex-shrink: 0; }
+    #eventToast .et-icon img { width: 22px; height: 22px; object-fit: contain; display: block; }
+    #eventToast .et-body { display: flex; flex-direction: column; line-height: 1.15; }
+    #eventToast .et-title { font-weight: 800; font-size: 15px; letter-spacing: .5px; }
+    #eventToast .et-sub   { font-weight: 600; font-size: 12px; letter-spacing: .3px; opacity: .85; }
+    /* Gol (y gol en propia): gradiente Barça + acento dorado */
+    #eventToast.goal, #eventToast.goal-own {
+        background: linear-gradient(135deg, var(--et-primary, #a50044), var(--et-secondary, #004d98));
+        color: #fff; border: 1px solid rgba(255,237,2,.55);
+    }
+    #eventToast.goal .et-sub, #eventToast.goal-own .et-sub { opacity: .9; }
+    /* Tarjetas: mismo semáforo de siempre */
+    #eventToast.yellow { background: #ffcc00; color: #0a0a0a; }
+    #eventToast.red    { background: #ff4b4b; color: #fff; }
 
     /* ══════════════════════════════════════════════════════════════
        Diseños especiales por competición (Champions / Supercopa / Copa)
@@ -411,6 +460,13 @@
 
     <div class="subtitle" id="subtitle"></div>
     <div id="source-badge"></div>
+    <div id="eventToast">
+        <div class="et-icon" id="etIcon">⚽</div>
+        <div class="et-body">
+            <div class="et-title" id="etTitle">GOL</div>
+            <div class="et-sub"   id="etSub"></div>
+        </div>
+    </div>
 </div>
 
     <!-- Escudos descargados localmente por fetch_crests.py (opcional).
@@ -457,7 +513,8 @@
         u => `https://api.codetabs.com/v1/proxy/?quest=${encodeURIComponent(u)}`,
     ];
 
-    const state = { logoCache: {}, prevHomeScore: null, prevAwayScore: null, activeBoard: null };
+    const state = { logoCache: {}, prevHomeScore: null, prevAwayScore: null, activeBoard: null,
+                    currentMatchId: null, seenEventIds: new Set(), eventToastTimer: null };
 
     const el = {
         board:       document.getElementById('board'),
@@ -603,6 +660,162 @@
         }
         console.error('❌ Todas las fuentes fallaron');
         return [];
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Eventos de partido (goles / goles en propia / tarjetas): ESPN
+    //  no los trae en el endpoint de calendario, hay que pedir el
+    //  resumen del partido puntual (/summary?event=ID). Misma cadena
+    //  de resiliencia que el marcador: bridge local → bridge en
+    //  Render → ESPN directo → proxies CORS. Si todo falla, simplemente
+    //  no se muestran eventos esa vuelta; no afecta al resto del overlay.
+    //
+    //  Misma lógica de clasificación que usa "overlay mundial" para
+    //  sus event-cards (goal / goal-own / yellow / red), adaptada al
+    //  esquema que trae ESPN (type.text + athletesInvolved + clock).
+    // ══════════════════════════════════════════════════════════════
+    function parseKeyEvents(raw) {
+        const out = [];
+        (raw || []).forEach((ev, i) => {
+            const typeText = ((ev.type && ev.type.text) || ev.text || '').toLowerCase();
+            let kind = null;
+            if (typeText.includes('own goal')) kind = 'goal-own';
+            else if (typeText.includes('goal kick')) kind = null; // no es un gol
+            else if (typeText.includes('goal') || typeText.includes('penalty - scored')) kind = 'goal';
+            else if (typeText.includes('yellow card')) kind = 'yellow';
+            else if (typeText.includes('red card')) kind = 'red';
+            if (!kind) return; // solo nos interesan goles/tarjetas acá
+            const athletes = ev.athletesInvolved || [];
+            const isGoal = kind === 'goal' || kind === 'goal-own';
+            out.push({
+                id: String(ev.id || `${i}`),
+                type: kind,
+                teamId: ev.team?.id,
+                player: athletes[0]?.displayName || null,
+                assist: (isGoal && athletes[1]?.displayName) || null,
+                minute: (ev.clock && (ev.clock.displayValue || ev.clock.value)) || null,
+            });
+        });
+        return out;
+    }
+    async function fetchEventsViaBridge(base, matchId, slug) {
+        const r = await fetch(`${base}/events?id=${encodeURIComponent(matchId)}&slug=${encodeURIComponent(slug)}&_t=${Date.now()}`, { cache: 'no-store' });
+        if (!r.ok) throw new Error(`bridge events HTTP ${r.status}`);
+        const data = await r.json();
+        return data.events || [];
+    }
+    async function fetchEventsEspnDirect(matchId, slug) {
+        const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/summary?event=${matchId}&_t=${Date.now()}`;
+        const r = await fetch(url, { cache: 'no-store' });
+        if (!r.ok) throw new Error(`ESPN summary HTTP ${r.status}`);
+        const data = await r.json();
+        return parseKeyEvents(data.keyEvents);
+    }
+    async function fetchEventsViaProxy(matchId, slug, buildProxyUrl) {
+        const target = `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/summary?event=${matchId}&_t=${Date.now()}`;
+        const r = await fetch(buildProxyUrl(target), { cache: 'no-store' });
+        if (!r.ok) throw new Error(`proxy events HTTP ${r.status}`);
+        const data = await r.json();
+        return parseKeyEvents(data.keyEvents);
+    }
+    async function fetchEventsSmart(matchId, slug) {
+        const strategies = [
+            () => fetchEventsViaBridge(LOCAL_BRIDGE, matchId, slug),
+            () => fetchEventsViaBridge(BRIDGE_URL, matchId, slug),
+            () => fetchEventsEspnDirect(matchId, slug),
+            ...CORS_PROXIES.map(buildUrl => () => fetchEventsViaProxy(matchId, slug, buildUrl)),
+        ];
+        for (const fn of strategies) {
+            try { return await fn(); } catch (e) { /* probar la próxima fuente */ }
+        }
+        return [];
+    }
+
+    // ── Revisa eventos nuevos del partido en vivo (goles/tarjetas) y
+    //    dispara el aviso correspondiente. Misma idea que "checkEvents"
+    //    del overlay mundial, adaptada al polling por diff de IDs que ya
+    //    usa este overlay. ──
+    async function pollEvents(m) {
+        if (m.status !== 'in') return; // solo tiene sentido en partidos en vivo
+        if (state.currentMatchId !== m.id) {
+            // Partido nuevo: no mostrar eventos "viejos" de su historial,
+            // solo los que ocurran de acá en adelante.
+            state.currentMatchId = m.id;
+            state.seenEventIds = new Set();
+            return;
+        }
+        const events = await fetchEventsSmart(m.id, m.competitionSlug);
+        events.forEach(ev => {
+            if (state.seenEventIds.has(ev.id)) return;
+            state.seenEventIds.add(ev.id);
+            const teamSide = String(ev.teamId) === String(m.home.id) ? m.home : m.away;
+            showEventAlert(ev.type, teamSide, ev.player, ev.minute, ev.assist);
+        });
+    }
+
+    // ── Aviso visual de evento: ícono + título + detalle (jugador,
+    //    minuto, asistencia), en la línea del "event-card" del overlay
+    //    mundial pero con la identidad grana-blau del Barça para los
+    //    goles y el semáforo de siempre para las tarjetas. ──
+    function showEventAlert(kind, teamSide, player, minute, assist) {
+        const toast = document.getElementById('eventToast');
+        if (!toast) return;
+        const isBarca = String(teamSide.id) === String(CONFIG.teamId);
+        const who = (teamSide.abbr || teamSide.name || '').toUpperCase();
+        const minStr = minute ? ` · ${String(minute).replace(/'$/, '')}'` : '';
+        const assistStr = assist ? ` (Asist: ${assist})` : '';
+
+        let icon, title, sub, flashKind, glow;
+        if (kind === 'goal') {
+            icon = '⚽';
+            title = isBarca ? '¡GOOOL BARÇA!' : `GOL · ${who}`;
+            sub = `${player || who}${minStr}${assistStr}`;
+            flashKind = 'flash-goal'; glow = null;
+        } else if (kind === 'goal-own') {
+            icon = '⚽';
+            title = 'GOL EN PROPIA META';
+            sub = `${player || who} (${who})${minStr}`;
+            flashKind = 'flash-goal'; glow = null;
+        } else if (kind === 'red') {
+            icon = '🟥';
+            title = 'TARJETA ROJA';
+            sub = `${player || who} · ${who}${minStr}`;
+            flashKind = 'flash-card'; glow = '#ff4b4b';
+        } else {
+            icon = '🟨';
+            title = 'TARJETA AMARILLA';
+            sub = `${player || who} · ${who}${minStr}`;
+            flashKind = 'flash-card'; glow = '#ffcc00';
+        }
+
+        toast.classList.remove('goal', 'goal-own', 'yellow', 'red', 'show');
+        void toast.offsetWidth;
+        toast.classList.add(kind);
+
+        const activeBoard = state.activeBoard || el.board;
+        toast.style.setProperty('--et-primary', activeBoard.style.getPropertyValue('--primary') || '#a50044');
+        toast.style.setProperty('--et-secondary', activeBoard.style.getPropertyValue('--secondary') || '#004d98');
+
+        const crest = (window.TEAM_CRESTS && teamSide.id && window.TEAM_CRESTS[String(teamSide.id)]) || teamSide.logo || '';
+        document.getElementById('etIcon').innerHTML = crest
+            ? `<img src="${crest}" alt="" referrerpolicy="no-referrer" onerror="this.parentElement.textContent='${icon}';">`
+            : icon;
+        document.getElementById('etTitle').textContent = title;
+        document.getElementById('etSub').textContent = sub;
+
+        void toast.offsetWidth;
+        toast.classList.add('show');
+        flashBoard(flashKind, glow);
+        clearTimeout(state.eventToastTimer);
+        state.eventToastTimer = setTimeout(() => toast.classList.remove('show'), 4200);
+    }
+    // ── Destello genérico del marcador: 'flash-goal' (celebración) o
+    //    'flash-card' (aviso, con el color pasado en --card-glow). ──
+    function flashBoard(kind, glowColor) {
+        const b = state.activeBoard || el.board;
+        if (glowColor) b.style.setProperty('--card-glow', glowColor);
+        b.classList.remove(kind); void b.offsetWidth;
+        b.classList.add(kind);
     }
 
     // ── Logo de competición: se cachea (bridge lo sirve en /logos; si no, se pide a ESPN) ──
@@ -775,9 +988,7 @@
     function flashGoal(scoreEl) {
         scoreEl.classList.remove('pulse'); void scoreEl.offsetWidth;
         scoreEl.classList.add('pulse');
-        const b = state.activeBoard || el.board;
-        b.classList.remove('flash-goal'); void b.offsetWidth;
-        b.classList.add('flash-goal');
+        flashBoard('flash-goal', null);
     }
 
     async function poll() {
@@ -787,6 +998,7 @@
             const picked = pickMatch(all);
             if (!picked) { console.warn('⚠️ No se encontró partido para mostrar'); return; }
             await render(picked);
+            pollEvents(picked).catch(() => {}); // goles/tarjetas son un extra: nunca deben romper el render
         } catch (err) {
             console.error('❌ Error en poll():', err);
         }
