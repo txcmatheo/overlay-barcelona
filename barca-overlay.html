@@ -490,6 +490,15 @@
     // ── Normaliza un evento crudo de ESPN al formato interno común ──
     // (el mismo formato que ya devuelve bridge.py, para que da igual
     //  de dónde vino el dato: el resto del código no cambia)
+    // ESPN a veces manda el score como número/string simple, y otras veces
+    // como un objeto tipo {value: 1, displayValue: "1"}. Esto normaliza
+    // ambos casos para que nunca llegue un objeto crudo al render
+    // (que terminaría mostrando "[object Object]" en el marcador).
+    function extractScore(raw) {
+        if (raw == null) return null;
+        if (typeof raw === 'object') return raw.displayValue ?? raw.value ?? null;
+        return raw;
+    }
     function normalizeEspnEvent(ev, compMeta) {
         const comp = (ev.competitions || [])[0] || {};
         const competitors = comp.competitors || [];
@@ -499,7 +508,7 @@
         const side = c => ({
             id: c.team?.id, name: c.team?.displayName || c.team?.name || 'TBD',
             abbr: c.team?.abbreviation || (c.team?.shortDisplayName || '').slice(0, 4),
-            logo: c.team?.logo || c.team?.logos?.[0]?.href, score: c.score,
+            logo: c.team?.logo || c.team?.logos?.[0]?.href, score: extractScore(c.score),
         });
         return {
             id: String(ev.id), date: ev.date,

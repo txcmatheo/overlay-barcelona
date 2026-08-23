@@ -94,6 +94,18 @@ def fetch_team_logo(team_id, slug):
     return href
 
 
+def extract_score(raw):
+    """ESPN a veces manda el score como número/string simple, y otras veces
+    como un objeto tipo {"value": 1, "displayValue": "1"}. Esto normaliza
+    ambos casos a un string/None simple, para que el front-end nunca reciba
+    un objeto (y termine mostrando "[object Object]" en el marcador)."""
+    if raw is None:
+        return None
+    if isinstance(raw, dict):
+        return raw.get("displayValue") or raw.get("value")
+    return raw
+
+
 def normalize_event(event, slug):
     meta = COMPETITIONS[slug]
     competition = (event.get("competitions") or [{}])[0]
@@ -113,7 +125,7 @@ def normalize_event(event, slug):
             "name": team.get("displayName") or team.get("name") or "TBD",
             "abbr": team.get("abbreviation") or (team.get("shortDisplayName") or "")[:4],
             "logo": logo,
-            "score": c.get("score"),
+            "score": extract_score(c.get("score")),
         }
 
     return {
