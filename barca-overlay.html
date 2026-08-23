@@ -14,21 +14,22 @@
         font-family: 'Barlow Condensed', sans-serif;
         overflow: hidden;
     }
-    /* ── Escenario responsive: agrupa todo el overlay y lo escala/centra
-       automáticamente según el tamaño real de la fuente de navegador en
-       OBS (ver fitStage() al final del script). Así el diseño nunca se
-       recorta ni queda descentrado, sea cual sea el tamaño del cuadro. ── */
+    /* ── Escenario: agrupa todo el overlay. Sin escalado responsive
+       (no se recalcula con el tamaño de la ventana): usa un zoom fijo
+       para que el diseño se vea grande y nítido en OBS. Ajustá el
+       valor de --stage-zoom si lo querés más grande o más chico. ── */
     #stage {
         position: fixed;
-        top: 50%; left: 50%;
-        transform: translate(-50%, -50%) scale(var(--stage-scale, 1));
-        transform-origin: center center;
-        /* Padding generoso: el destello de gol (board-goal) proyecta un
+        top: 0; left: 0;
+        zoom: var(--stage-zoom, 1.5);
+        /* Padding ajustado: el destello de gol (board-goal) proyecta un
            box-shadow de hasta ~52px más allá del borde del tablero, y
            el aviso de evento (#eventToast) aparece debajo del marcador
            — el padding-bottom cubre su alto para que no quede recortado
-           por los bordes de la ventana del Browser Source. */
-        padding: 60px 60px 110px 60px;
+           por los bordes de la ventana del Browser Source. Recortado al
+           mínimo necesario para que el recuadro de OBS no tenga que ser
+           mucho más grande que el marcador en sí. */
+        padding: 16px 45px 75px 16px;
         width: fit-content;
     }
 
@@ -38,7 +39,7 @@
         --secondary: #004d98;
         --accent:    #ffed02;
         display: grid;
-        grid-template-columns: 74px 168px 56px;
+        grid-template-columns: 120px 280px 90px;
         width: fit-content;
         border-radius: 8px;
         overflow: hidden;
@@ -61,7 +62,7 @@
         min-height: 40px;
     }
     .comp-block img {
-        height: 26px; max-width: 52px; object-fit: contain;
+        height: 42px; max-width: 84px; object-fit: contain;
         filter: drop-shadow(0 1px 3px rgba(0,0,0,.5));
         position: relative; z-index: 2;
     }
@@ -74,7 +75,7 @@
         background: #0a0a0a;
         color: #fff;
         font-weight: 800;
-        font-size: 19px;
+        font-size: 22px;
         letter-spacing: 0.5px;
         min-height: 40px;
     }
@@ -134,13 +135,13 @@
     .team-block {
         display: flex; align-items: center; gap: 8px;
         background: #12151c;
-        color: #fff; padding: 0 12px;
-        font-size: 21px; font-weight: 700; letter-spacing: 1.5px;
+        color: #fff; padding: 0 16px;
+        font-size: 26px; font-weight: 700; letter-spacing: 1.5px;
         min-height: 40px;
         border-left: 1px solid rgba(255,255,255,.05);
         border-right: 1px solid rgba(255,255,255,.05);
     }
-    .team-block img { width: 26px; height: 26px; object-fit: contain; flex-shrink: 0; }
+    .team-block img { width: 43px; height: 43px; object-fit: contain; flex-shrink: 0; }
     .team-block .code { white-space: nowrap; }
     .team-block.home { border-bottom: 1px solid rgba(255,255,255,.06); }
 
@@ -148,7 +149,7 @@
     .score-block {
         display: flex; align-items: center; justify-content: center;
         background: #fff; color: #0a0a0a;
-        font-size: 25px; font-weight: 900;
+        font-size: 34px; font-weight: 900;
         min-height: 40px;
         position: relative;
     }
@@ -165,7 +166,7 @@
     /* ── Barra divisoria vertical con degradé de la competición ── */
     .board::after {
         content:'';
-        position: absolute; top: 0; bottom: 0; left: 74px;
+        position: absolute; top: 0; bottom: 0; left: 120px;
         width: 3px;
         background: linear-gradient(180deg, var(--primary), var(--secondary));
         z-index: 5;
@@ -264,43 +265,43 @@
 
     /* Diseño especial Champions League (estilo transmisión UEFA) */
     .board-ucl2 {
-        align-items: center; gap: 2px; height: 44px; width: fit-content;
+        align-items: center; gap: 2px; height: 75px; width: fit-content;
         font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
     }
     .ucl2-badge {
         display: flex; align-items: center; justify-content: center;
-        width: 44px; height: 44px; flex-shrink: 0; border-radius: 4px;
+        width: 75px; height: 75px; flex-shrink: 0; border-radius: 4px;
         background: #0d2ff2;
         box-shadow: 0 8px 28px rgba(0,0,0,0.55);
     }
-    .ucl2-badge img { width: 32px; height: 32px; object-fit: contain; filter: brightness(0) invert(1); }
+    .ucl2-badge img { width: 55px; height: 55px; object-fit: contain; filter: brightness(0) invert(1); }
     .ucl2-badge-fallback { color: #fff; font-weight: 800; font-size: 10px; letter-spacing: .5px; }
     .ucl2-clock {
         display: flex; align-items: center; justify-content: center;
-        height: 44px; padding: 0 16px; flex-shrink: 0; border-radius: 4px;
+        height: 75px; padding: 0 16px; flex-shrink: 0; border-radius: 4px;
         background: #fff; color: #0a0a0a; font-weight: 700; font-size: 22px; letter-spacing: 0;
         box-shadow: 0 8px 28px rgba(0,0,0,0.55); white-space: nowrap;
     }
     .ucl2-clock.live { color: #ff3b3b; }
-    .ucl2-accent { width: 8px; height: 44px; border-radius: 2px; flex-shrink: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .ucl2-accent { width: 8px; height: 75px; border-radius: 2px; flex-shrink: 0; display: flex; flex-direction: column; overflow: hidden; }
     .ucl2-accent .layer { flex: 1; }
     .ucl2-accent-home .layer:nth-child(1) { background: #a50044; }
     .ucl2-accent-home .layer:nth-child(2) { background: #004d98; }
     .ucl2-accent-away .layer:nth-child(1) { background: #ffffff; }
     .ucl2-accent-away .layer:nth-child(2) { background: #111111; }
     .ucl2-mid {
-        display: flex; align-items: center; height: 44px; border-radius: 4px;
+        display: flex; align-items: center; height: 75px; border-radius: 4px;
         background: linear-gradient(90deg, #2319a5 0%, #0b0185 45%, #0b0185 55%, #2319a5 100%); color: #fff;
         box-shadow: 0 8px 28px rgba(0,0,0,0.55); overflow: hidden;
     }
-    .ucl2-code { padding: 0 16px; font-weight: 700; font-size: 22px; letter-spacing: .5px; white-space: nowrap; }
-    .ucl2-score { padding: 0 10px; font-weight: 700; font-size: 26px; min-width: 16px; text-align: center; }
+    .ucl2-code { padding: 0 24px; font-weight: 700; font-size: 26px; letter-spacing: .5px; white-space: nowrap; }
+    .ucl2-score { padding: 0 14px; font-weight: 700; font-size: 34px; min-width: 22px; text-align: center; }
     .ucl2-sep {
-        width: 1px; height: 24px; flex-shrink: 0;
+        width: 1px; height: 40px; flex-shrink: 0;
         background: linear-gradient(to bottom, rgba(255,255,255,0) 0%, rgba(255,255,255,.55) 50%, rgba(255,255,255,0) 100%);
     }
     .ucl2-chevron {
-        position: relative; width: 14px; height: 44px; flex-shrink: 0;
+        position: relative; width: 14px; height: 75px; flex-shrink: 0;
     }
     .ucl2-chevron::before, .ucl2-chevron::after {
         content: ''; position: absolute; right: 2px; width: 4px; height: 50%;
@@ -320,7 +321,7 @@
 
     /* Diseño especial Supercopa de España */
     .board-supercopa { align-items: stretch; gap: 8px; width: fit-content; }
-    .sc-bar { display: flex; align-items: stretch; height: 40px; border-radius: 6px; overflow: hidden; box-shadow: 0 8px 28px rgba(0,0,0,0.55); }
+    .sc-bar { display: flex; align-items: stretch; height: 75px; border-radius: 6px; overflow: hidden; box-shadow: 0 8px 28px rgba(0,0,0,0.55); }
     .sc-accent { width: 8px; flex-shrink: 0; display: flex; }
     .sc-accent .layer { flex: 1; }
     .sc-accent-home .layer:nth-child(1) { background: #a50044; }
@@ -328,33 +329,33 @@
     .sc-accent-away .layer:nth-child(1) { background: #ffffff; }
     .sc-accent-away .layer:nth-child(2) { background: #cfa935; }
     .sc-mono { display: flex; align-items: center; justify-content: center; width: 18px; flex-shrink: 0; position: relative; z-index: 2; background: #111318; }
-    .sc-mono img { height: 44px; width: auto; object-fit: contain; }
+    .sc-mono img { height: 82px; width: auto; object-fit: contain; }
     .sc-mono-r img { transform: scaleX(-1); }
-    .sc-team { display: flex; align-items: center; padding: 0 14px; background: #111318; color: #fff; font-weight: 800; font-size: 19px; letter-spacing: 1.2px; position: relative; z-index: 1; white-space: nowrap; }
+    .sc-team { display: flex; align-items: center; padding: 0 14px; background: #111318; color: #fff; font-weight: 800; font-size: 26px; letter-spacing: 1.2px; position: relative; z-index: 1; white-space: nowrap; }
     .sc-scores { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 10px; background: #e2001a; }
-    .sc-score { color: #fff; font-weight: 900; font-size: 27px; min-width: 18px; text-align: center;
+    .sc-score { color: #fff; font-weight: 900; font-size: 34px; min-width: 24px; text-align: center;
         -webkit-text-stroke: 0.6px #fff; text-shadow: 0 1px 1px rgba(0,0,0,.25); }
     .sc-badge {
-        display: flex; align-items: center; justify-content: center; width: 38px; height: 38px;
+        display: flex; align-items: center; justify-content: center; width: 72px; height: 72px;
         flex-shrink: 0; margin: 0 2px;
     }
     .sc-badge img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
-    .sc-clock-pill { display: flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border-radius: 6px; background: #fff; color: #0a0a0a; font-weight: 900; font-size: 20px; letter-spacing: .5px; box-shadow: 0 8px 28px rgba(0,0,0,0.55); white-space: nowrap; }
+    .sc-clock-pill { display: flex; align-items: center; justify-content: center; height: 75px; padding: 0 16px; border-radius: 6px; background: #fff; color: #0a0a0a; font-weight: 900; font-size: 22px; letter-spacing: .5px; box-shadow: 0 8px 28px rgba(0,0,0,0.55); white-space: nowrap; }
     .sc-clock-pill.live { color: #ff3b3b; }
 
     /* Diseño especial Copa del Rey */
     .board-copa2 { align-items: stretch; gap: 8px; width: fit-content; }
-    .copa2-bar { display: flex; align-items: stretch; height: 40px; border-radius: 6px; overflow: hidden; box-shadow: 0 8px 28px rgba(0,0,0,0.55); }
+    .copa2-bar { display: flex; align-items: stretch; height: 75px; border-radius: 6px; overflow: hidden; box-shadow: 0 8px 28px rgba(0,0,0,0.55); }
     .copa2-accent { width: 8px; flex-shrink: 0; display: flex; }
     .copa2-accent svg { width: 100%; height: 100%; display: block; }
     .copa2-accent.away svg { transform: scaleX(-1); }
-    .copa2-team { display: flex; align-items: center; padding: 0 14px; background: #111318; color: #fff; font-weight: 800; font-size: 19px; letter-spacing: 1.2px; white-space: nowrap; }
-    .copa2-center { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; background: linear-gradient(180deg, #e0114c 0%, #b8003c 100%); }
-    .copa2-score { color: #fff; font-weight: 900; font-size: 27px; min-width: 18px; text-align: center;
+    .copa2-team { display: flex; align-items: center; padding: 0 26px; background: #111318; color: #fff; font-weight: 800; font-size: 26px; letter-spacing: 1.2px; white-space: nowrap; }
+    .copa2-center { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 16px; background: linear-gradient(180deg, #e0114c 0%, #b8003c 100%); }
+    .copa2-score { color: #fff; font-weight: 900; font-size: 34px; min-width: 24px; text-align: center;
         -webkit-text-stroke: 0.5px #fff; text-shadow: 0 1px 1px rgba(0,0,0,.25); }
-    .copa2-badge { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex-shrink: 0; }
+    .copa2-badge { display: flex; align-items: center; justify-content: center; width: 68px; height: 68px; flex-shrink: 0; }
     .copa2-badge img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
-    .copa2-clock { display: flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border-radius: 6px; background: #fff; color: #0a0a0a; font-weight: 900; font-size: 20px; letter-spacing: .5px; box-shadow: 0 8px 28px rgba(0,0,0,0.55); white-space: nowrap; }
+    .copa2-clock { display: flex; align-items: center; justify-content: center; height: 75px; padding: 0 16px; border-radius: 6px; background: #fff; color: #0a0a0a; font-weight: 900; font-size: 22px; letter-spacing: .5px; box-shadow: 0 8px 28px rgba(0,0,0,0.55); white-space: nowrap; }
     .copa2-clock.live { color: #ff3b3b; }
 </style>
 </head>
@@ -1025,32 +1026,7 @@
         }
     }
 
-    // ══════════════════════════════════════════════════════════════
-    //  Responsive: escala #stage para que el overlay siempre entre
-    //  completo en la ventana del Browser Source de OBS, centrado,
-    //  sea cual sea el tamaño que le pongas al cuadro (y sin recortes
-    //  ni desbordes). Se recalcula al redimensionar y cada vez que
-    //  cambia el contenido (nuevo partido, texto de estado, etc.).
-    // ══════════════════════════════════════════════════════════════
-    const stage = document.getElementById('stage');
-    function fitStage() {
-        // offsetWidth/Height reflejan el tamaño natural (sin transform),
-        // así que no hace falta resetear el scale antes de medir.
-        stage.style.setProperty('--stage-scale', 1);
-        const naturalW = stage.offsetWidth;
-        const naturalH = stage.offsetHeight;
-        if (!naturalW || !naturalH) return;
-        const scale = Math.min(window.innerWidth / naturalW, window.innerHeight / naturalH);
-        // Margen de aire del 6% y tope para que los escudos no se pixelen
-        // si el cuadro de OBS es mucho más grande que el diseño base.
-        const clamped = Math.min(Math.max(scale * 0.94, 0.35), 2);
-        stage.style.setProperty('--stage-scale', clamped);
-    }
-    window.addEventListener('resize', fitStage);
-    new ResizeObserver(fitStage).observe(stage);
-
     console.log(`🚀 Overlay Barça iniciado | bridges: local=${LOCAL_BRIDGE} render=${BRIDGE_URL}`);
-    fitStage();
     poll();
     setInterval(poll, CONFIG.pollIntervalMs);
 </script>
