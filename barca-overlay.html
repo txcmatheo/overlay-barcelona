@@ -24,10 +24,11 @@
         transform: translate(-50%, -50%) scale(var(--stage-scale, 1));
         transform-origin: center center;
         /* Padding generoso: el destello de gol (board-goal) proyecta un
-           box-shadow de hasta ~52px más allá del borde del tablero, y el
-           padding necesita cubrir eso o quedaría recortado por los bordes
-           de la ventana del Browser Source. */
-        padding: 60px;
+           box-shadow de hasta ~52px más allá del borde del tablero, y
+           el aviso de evento (#eventToast) aparece debajo del marcador
+           — el padding-bottom cubre su alto para que no quede recortado
+           por los bordes de la ventana del Browser Source. */
+        padding: 60px 60px 110px 60px;
         width: fit-content;
     }
 
@@ -208,31 +209,35 @@
     }
 
     /* ── Aviso flotante de evento (gol / gol en propia / tarjetas),
-       aparece arriba del marcador. Mismo patrón que "overlay mundial"
-       (ícono + título + detalle en dos líneas) pero con identidad
-       visual del Barça: gradiente grana-blau para el gol, acento
-       dorado, y las tarjetas conservan su color semáforo. ── */
+       aparece debajo del marcador, siempre anclado a su esquina
+       izquierda (top/left se fijan por JS según el diseño activo,
+       porque Champions/Supercopa/Copa tienen tamaños distintos a
+       LaLiga). Mismo patrón que "overlay mundial" (ícono + título +
+       detalle en dos líneas) pero con identidad visual del Barça:
+       gradiente grana-blau para el gol, acento dorado, y las tarjetas
+       conservan su color semáforo. ── */
     #eventToast {
         position: absolute;
-        left: 50%; bottom: 100%;
-        margin-bottom: 10px;
-        display: flex; align-items: center; gap: 10px;
-        padding: 7px 16px 7px 12px;
-        border-radius: 10px;
+        left: 0; top: 0; /* se recalculan por JS: positionEventToast() */
+        margin-top: 8px;
+        display: flex; align-items: center; gap: 7px;
+        padding: 6px 13px 6px 10px;
+        border-radius: 8px;
         font-family: 'Barlow Condensed', sans-serif;
         white-space: nowrap;
-        box-shadow: 0 8px 24px rgba(0,0,0,.5);
+        box-shadow: 0 6px 18px rgba(0,0,0,.5);
         opacity: 0; pointer-events: none;
-        transform: translate(-50%, 8px) scale(.9);
+        transform-origin: left top;
+        transform: translateY(-8px) scale(.9);
         transition: opacity .3s ease, transform .3s ease;
         z-index: 20;
     }
-    #eventToast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
-    #eventToast .et-icon { font-size: 26px; line-height: 1; flex-shrink: 0; }
-    #eventToast .et-icon img { width: 22px; height: 22px; object-fit: contain; display: block; }
+    #eventToast.show { opacity: 1; transform: translateY(0) scale(1); }
+    #eventToast .et-icon { font-size: 19px; line-height: 1; flex-shrink: 0; }
+    #eventToast .et-icon img { width: 17px; height: 17px; object-fit: contain; display: block; }
     #eventToast .et-body { display: flex; flex-direction: column; line-height: 1.15; }
-    #eventToast .et-title { font-weight: 800; font-size: 15px; letter-spacing: .5px; }
-    #eventToast .et-sub   { font-weight: 600; font-size: 12px; letter-spacing: .3px; opacity: .85; }
+    #eventToast .et-title { font-weight: 800; font-size: 12px; letter-spacing: .4px; }
+    #eventToast .et-sub   { font-weight: 600; font-size: 10px; letter-spacing: .2px; opacity: .85; }
     /* Gol (y gol en propia): gradiente Barça + acento dorado */
     #eventToast.goal, #eventToast.goal-own {
         background: linear-gradient(135deg, var(--et-primary, #a50044), var(--et-secondary, #004d98));
@@ -791,6 +796,7 @@
         toast.classList.remove('goal', 'goal-own', 'yellow', 'red', 'show');
         void toast.offsetWidth;
         toast.classList.add(kind);
+        positionEventToast();
 
         const activeBoard = state.activeBoard || el.board;
         toast.style.setProperty('--et-primary', activeBoard.style.getPropertyValue('--primary') || '#a50044');
@@ -969,6 +975,21 @@
         // de entrada se dispare siempre, aunque el tablero ya estuviera oculto.
         void activeBoard.offsetWidth;
         activeBoard.classList.add('ready');
+
+        positionEventToast();
+    }
+
+    // ── Ubica el aviso de evento (#eventToast) debajo del marcador
+    //    activo, siempre pegado a su esquina izquierda. Se recalcula acá
+    //    (cada render) y también justo antes de mostrar un aviso, porque
+    //    los 4 diseños de competición (LaLiga/Champions/Supercopa/Copa)
+    //    tienen anchos y altos distintos. ──
+    function positionEventToast() {
+        const toast = document.getElementById('eventToast');
+        const b = state.activeBoard || el.board;
+        if (!toast || !b) return;
+        toast.style.left = b.offsetLeft + 'px';
+        toast.style.top  = (b.offsetTop + b.offsetHeight) + 'px';
     }
 
     // Usa el escudo local (window.TEAM_CRESTS, generado por fetch_crests.py)
@@ -1022,7 +1043,7 @@
         const scale = Math.min(window.innerWidth / naturalW, window.innerHeight / naturalH);
         // Margen de aire del 6% y tope para que los escudos no se pixelen
         // si el cuadro de OBS es mucho más grande que el diseño base.
-        const clamped = Math.min(Math.max(scale * 0.94, 0.35), 3);
+        const clamped = Math.min(Math.max(scale * 0.94, 0.35), 2);
         stage.style.setProperty('--stage-scale', clamped);
     }
     window.addEventListener('resize', fitStage);
