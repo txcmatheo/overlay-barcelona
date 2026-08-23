@@ -1,17 +1,21 @@
-"""Descarga local de escudos (crests) para el overlay del Barça.
+"""Descarga local de escudos (crests) para los overlays de Barça y Real Madrid.
 
-Recorre el calendario real de las 4 competiciones (usando las mismas
-funciones que ya usa bridge.py) y baja el escudo de cada equipo que
-aparece — incluido el propio Barça — a assets/crests/<team_id>.<ext>.
+Recorre el calendario real de las competiciones de cada equipo (usando
+las mismas funciones que ya usa bridge.py) y baja el escudo de cada
+rival que aparece — incluido el propio equipo — a
+assets/crests/<team_id>.<ext>.
 
 También genera assets/crests-manifest.js, un mapa {team_id: ruta_local}
-que el overlay carga con <script src="..."> (evita problemas de CORS/
-fetch al abrir el HTML como archivo local, que sí ocurren con fetch()
-a un .json local en algunos navegadores).
+que AMBOS overlays cargan con <script src="..."> (evita problemas de
+CORS/fetch al abrir el HTML como archivo local, que sí ocurren con
+fetch() a un .json local en algunos navegadores). Es un único manifest
+compartido: cada equipo suma sus propios escudos sin pisar los del otro.
 
 Uso:
-    python fetch_crests.py            # baja solo lo que falte
-    python fetch_crests.py --force    # vuelve a bajar todo
+    python fetch_crests.py                     # baja lo que falte de los 2 equipos
+    python fetch_crests.py --team barca         # solo Barça
+    python fetch_crests.py --team real_madrid   # solo Real Madrid
+    python fetch_crests.py --force              # vuelve a bajar todo
 
 Requiere estar en la misma carpeta que bridge.py.
 """
@@ -23,7 +27,7 @@ import sys
 import urllib.error
 import urllib.request
 
-import bridge  # reutiliza COMPETITIONS, TEAM_ID y fetch_competition()
+import bridge  # reutiliza COMPETITIONS, TEAMS y fetch_competition()
 
 ASSETS_DIR = os.path.join(os.path.dirname(__file__), "assets", "crests")
 MANIFEST_PATH = os.path.join(os.path.dirname(__file__), "assets", "crests-manifest.js")
@@ -33,20 +37,23 @@ def log(msg):
     print(msg, flush=True)
 
 
-def collect_teams():
-    """Recorre las 4 competiciones y junta todos los equipos únicos (id -> datos)."""
+def collect_teams(team_keys):
+    """Recorre las competiciones de cada equipo pedido y junta todos los
+    rivales únicos (id -> datos), sin duplicar entre equipos."""
     teams = {}
-    for slug in bridge.COMPETITIONS:
-        try:
-            events = bridge.fetch_competition(slug)
-        except bridge.SourceError as exc:
-            log(f"⚠️  {slug} falló, se omite: {exc}")
-            continue
-        for ev in events:
-            for side in (ev["home"], ev["away"]):
-                tid = side.get("id")
-                if tid and side.get("logo") and tid not in teams:
-                    teams[tid] = side
+    for team_key in team_keys:
+        team = bridge.TEAMS[team_key]
+        for slug in team["competitions"]:
+            try:
+                events = bridge.fetch_competition(slug, team["id"])
+            except bridge.SourceError as exc:
+                log(f"⚠️  {team_key}/{slug} falló, se omite: {exc}")
+                continue
+            for ev in events:
+                for side in (ev["home"], ev["away"]):
+                    tid = side.get("id")
+                    if tid and side.get("logo") and tid not in teams:
+                        teams[tid] = side
     return teams
 
 
@@ -66,10 +73,19 @@ def download(url, dest_path):
 
 def main():
     force = "--force" in sys.argv
+    if "--team" in sys.argv:
+        team_arg = sys.argv[sys.argv.index("--team") + 1]
+        if team_arg not in bridge.TEAMS:
+            log(f"❌ --team debe ser uno de: {list(bridge.TEAMS)}")
+            return
+        team_keys = [team_arg]
+    else:
+        team_keys = list(bridge.TEAMS)
     os.makedirs(ASSETS_DIR, exist_ok=True)
 
-    log("📅 Leyendo calendario real del Barça (LaLiga, Champions, Copa del Rey, Supercopa)...")
-    teams = collect_teams()
+    nombres = " y ".join(bridge.TEAMS[k]["name"] for k in team_keys)
+    log(f"📅 Leyendo calendario real de {nombres}...")
+    teams = collect_teams(team_keys)
     if not teams:
         log("❌ No se pudo leer ningún equipo. Revisá tu conexión e intentá de nuevo.")
         return

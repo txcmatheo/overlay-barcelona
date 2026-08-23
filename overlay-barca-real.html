@@ -1,0 +1,1159 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OBS Overlay — Calendario Barça + Real Madrid</title>
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700&display=swap');
+    * { box-sizing: border-box; }
+    html, body {
+        margin: 0; padding: 0;
+        width: 100%; height: 100%;
+        background: transparent;
+        font-family: 'Barlow Condensed', sans-serif;
+        overflow: hidden;
+    }
+    /* ── Escenario: agrupa TODO el overlay (los dos equipos). Sin
+       escalado responsive: usa un zoom fijo para que el diseño se vea
+       grande y nítido en OBS. Ajustá --stage-zoom si lo querés más
+       grande o más chico. Los dos "tableros" (Barça / Real Madrid) van
+       uno al lado del otro, separados por --team-gap. ── */
+    #stage {
+        position: fixed;
+        top: 0; left: 0;
+        zoom: var(--stage-zoom, 1.5);
+        display: flex;
+        flex-direction: row;
+        align-items: flex-start;
+        gap: var(--team-gap, 60px);
+        /* Padding ajustado: el destello de gol (board-goal) proyecta un
+           box-shadow de hasta ~52px más allá del borde del tablero, y
+           el aviso de evento (#eventToast) aparece debajo del marcador
+           — el padding-bottom cubre su alto para que no quede recortado
+           por los bordes de la ventana del Browser Source. */
+        padding: 16px 45px 75px 16px;
+        width: fit-content;
+    }
+    /* Columna de cada equipo: apila su(s) tablero(s) + subtítulo. Solo
+       uno de los 4 diseños de tablero está visible a la vez (el resto
+       queda con display:none), así que la columna siempre se ve como
+       un único marcador + su rótulo debajo. */
+    .team-column { display: block; position: static; }
+
+    /* ───────────────────────── CONTENEDOR (diseño LaLiga) ───────────────────────── */
+    .board {
+        --primary:   #a50044;   /* se sobreescribe por JS según equipo/competición */
+        --secondary: #004d98;
+        --accent:    #ffed02;
+        display: grid;
+        grid-template-columns: 120px 150px 90px;
+        width: fit-content;
+        border-radius: 8px;
+        overflow: hidden;
+        box-shadow: 0 8px 28px rgba(0,0,0,0.55);
+        border: 1px solid rgba(255,255,255,0.08);
+        opacity: 0;
+        transform: translateY(-10px);
+        transition: opacity .45s ease, transform .45s ease;
+        position: relative;
+    }
+    .board.ready { opacity: 1; transform: translateY(0); }
+
+    /* ── Columna 1: bloque de competición (arriba) / hora-estado (abajo) ── */
+    .comp-block, .status-block {
+        display: flex; align-items: center; justify-content: center;
+        position: relative; overflow: hidden;
+    }
+    .comp-block {
+        background: var(--primary);
+        min-height: 40px;
+    }
+    .comp-block img {
+        height: 42px; max-width: 84px; object-fit: contain;
+        filter: drop-shadow(0 1px 3px rgba(0,0,0,.5));
+        position: relative; z-index: 2;
+    }
+    .comp-block .comp-fallback {
+        position: relative; z-index: 2;
+        color: #fff; font-weight: 800; font-size: 12px; letter-spacing: .5px;
+        text-align: center; line-height: 1.1; padding: 0 4px;
+    }
+    .status-block {
+        background: #0a0a0a;
+        color: #fff;
+        font-weight: 800;
+        font-size: 22px;
+        letter-spacing: 0.5px;
+        min-height: 40px;
+    }
+    .status-block.live { color: #ff3b3b; }
+    .status-block .live-dot {
+        width: 8px; height: 8px; border-radius: 50%;
+        background: #ff3b3b; display: inline-block; margin-right: 6px;
+        animation: dot-pulse 1s ease-in-out infinite;
+    }
+    @keyframes dot-pulse { 0%,100%{opacity:1; transform:scale(1);} 50%{opacity:.35; transform:scale(.7);} }
+
+    /* ── Firmas visuales por competición (team-agnóstico: aplica igual
+       a los dos equipos, aplicadas al comp-block) ── */
+    .board[data-comp="ucl"] .comp-block::before {
+        content:''; position:absolute; inset:0; z-index:1; opacity:.35;
+        background-image: radial-gradient(rgba(255,255,255,.55) 1px, transparent 1.4px);
+        background-size: 9px 9px;
+    }
+    .board[data-comp="copa"] .comp-block {
+        clip-path: polygon(0 0, 100% 0, 100% 78%, 50% 100%, 0 78%);
+    }
+    /* Supercopa: bloque recto (sin diagonal), listones en los laterales
+       y escudo tipo copa dentro de un círculo, centrado. */
+    .board[data-comp="supercopa"] .comp-block {
+        background: linear-gradient(180deg, #d2001f 0%, #a3001a 100%);
+    }
+    .board[data-comp="supercopa"] .comp-block::before,
+    .board[data-comp="supercopa"] .comp-block::after {
+        content: '';
+        position: absolute; z-index: 1;
+        top: 4px; bottom: 4px;
+        width: 12px;
+        background: #7c0013;
+    }
+    .board[data-comp="supercopa"] .comp-block::before {
+        left: 0;
+        clip-path: polygon(0 0, 100% 22%, 100% 78%, 0 100%);
+    }
+    .board[data-comp="supercopa"] .comp-block::after {
+        right: 0;
+        clip-path: polygon(100% 0, 0 22%, 0 78%, 100% 100%);
+    }
+    .board[data-comp="supercopa"] .comp-block img.comp-logo {
+        display: none !important;
+    }
+    .comp-block .supercopa-badge {
+        display: none;
+    }
+    .board[data-comp="supercopa"] .comp-block .supercopa-badge {
+        display: flex; align-items: center; justify-content: center;
+        position: relative; z-index: 2;
+    }
+    .supercopa-badge svg {
+        filter: drop-shadow(0 1px 2px rgba(0,0,0,.5));
+    }
+
+    /* ── Columna 2: equipo (escudo + código) ── */
+    .team-block {
+        display: flex; align-items: center; gap: 8px;
+        background: #12151c;
+        color: #fff; padding: 0 16px;
+        font-size: 26px; font-weight: 700; letter-spacing: 1.5px;
+        min-height: 40px;
+        border-left: 1px solid rgba(255,255,255,.05);
+        border-right: 1px solid rgba(255,255,255,.05);
+    }
+    .team-block img { width: 43px; height: 43px; object-fit: contain; flex-shrink: 0; }
+    .team-block .code { white-space: nowrap; }
+    .team-block.home { border-bottom: 1px solid rgba(255,255,255,.06); }
+
+    /* ── Columna 3: marcador ── */
+    .score-block {
+        display: flex; align-items: center; justify-content: center;
+        background: #fff; color: #0a0a0a;
+        font-size: 34px; font-weight: 900;
+        min-height: 40px;
+        position: relative;
+    }
+    .score-block.home { border-bottom: 2px solid var(--divider, #ddd); }
+    .score-block.pulse, .ucl2-score.pulse, .sc-score.pulse, .copa2-score.pulse {
+        animation: score-pop .45s ease;
+    }
+    @keyframes score-pop {
+        0%   { transform: scale(1); }
+        45%  { transform: scale(1.3); background:#ffed02; }
+        100% { transform: scale(1); }
+    }
+
+    /* ── Barra divisoria vertical con degradé de la competición ── */
+    .board::after {
+        content:'';
+        position: absolute; top: 0; bottom: 0; left: 120px;
+        width: 3px;
+        background: linear-gradient(180deg, var(--primary), var(--secondary));
+        z-index: 5;
+    }
+
+    /* ── Rótulo inferior: nombre de competición + jornada/fase ── */
+    .subtitle {
+        margin-top: 6px;
+        font-size: 13px; font-weight: 700; letter-spacing: 1.2px;
+        color: #fff; text-transform: uppercase;
+        background: rgba(0,0,0,0.55);
+        padding: 3px 10px; border-radius: 4px;
+        width: fit-content;
+        opacity: 0; transform: translateY(-6px);
+        transition: opacity .4s ease, transform .4s ease;
+    }
+    .subtitle.ready { opacity: 1; transform: translateY(0); }
+
+    /* ── Aviso de fuente offline (solo debug visual opcional) ── */
+    .source-badge {
+        margin-top: 4px; font-size: 10px; color: rgba(255,255,255,.55);
+        letter-spacing: .5px;
+    }
+
+    /* ── Destello del marcador entero al haber gol ── */
+    .board.flash-goal, .board-ucl2.flash-goal, .board-supercopa.flash-goal, .board-copa2.flash-goal {
+        animation: board-goal 1s ease;
+    }
+    @keyframes board-goal {
+        0%,100% { box-shadow: 0 8px 28px rgba(0,0,0,.55); }
+        35%     { box-shadow: 0 0 42px 10px var(--accent, #ffed02); }
+    }
+
+    /* ── Destello del marcador entero al haber tarjeta (amarilla/roja) ── */
+    .board.flash-card, .board-ucl2.flash-card, .board-supercopa.flash-card, .board-copa2.flash-card {
+        animation: board-card 1s ease;
+    }
+    @keyframes board-card {
+        0%,100% { box-shadow: 0 8px 28px rgba(0,0,0,.55); }
+        35%     { box-shadow: 0 0 42px 10px var(--card-glow, #ffcc00); }
+    }
+
+    /* ── Aviso flotante de evento (gol / gol en propia / tarjetas),
+       aparece debajo del marcador de CADA equipo, siempre anclado a su
+       esquina izquierda (top/left se fijan por JS según el diseño
+       activo de ESE equipo). Colores por equipo vía --et-primary /
+       --et-secondary, que fija showEventAlert() según el tablero
+       activo de ese equipo. ── */
+    .event-toast {
+        position: absolute;
+        left: 0; top: 0; /* se recalculan por JS: positionEventToast() */
+        margin-top: 8px;
+        display: flex; align-items: center; gap: 7px;
+        padding: 6px 13px 6px 10px;
+        border-radius: 8px;
+        font-family: 'Barlow Condensed', sans-serif;
+        white-space: nowrap;
+        box-shadow: 0 6px 18px rgba(0,0,0,.5);
+        opacity: 0; pointer-events: none;
+        transform-origin: left top;
+        transform: translateY(-8px) scale(.9);
+        transition: opacity .3s ease, transform .3s ease;
+        z-index: 20;
+    }
+    .event-toast.show { opacity: 1; transform: translateY(0) scale(1); }
+    .event-toast .et-icon { font-size: 19px; line-height: 1; flex-shrink: 0; }
+    .event-toast .et-icon img { width: 17px; height: 17px; object-fit: contain; display: block; }
+    .event-toast .et-body { display: flex; flex-direction: column; line-height: 1.15; }
+    .event-toast .et-title { font-weight: 800; font-size: 12px; letter-spacing: .4px; }
+    .event-toast .et-sub   { font-weight: 600; font-size: 10px; letter-spacing: .2px; opacity: .85; }
+    /* Gol (y gol en propia): gradiente de equipo + acento */
+    .event-toast.goal, .event-toast.goal-own {
+        background: linear-gradient(135deg, var(--et-primary, #a50044), var(--et-secondary, #004d98));
+        color: #fff; border: 1px solid rgba(255,255,255,.55);
+    }
+    .event-toast.goal .et-sub, .event-toast.goal-own .et-sub { opacity: .9; }
+    /* Tarjetas: mismo semáforo de siempre, para los dos equipos */
+    .event-toast.yellow { background: #ffcc00; color: #0a0a0a; }
+    .event-toast.red    { background: #ff4b4b; color: #fff; }
+
+    /* ══════════════════════════════════════════════════════════════
+       Diseños especiales por competición (Champions / Supercopa / Copa)
+       — copiados de preview-competiciones.html, con fade de entrada
+       igual al del diseño de LaLiga. La estructura es team-agnóstica;
+       los colores de acento que sí dependen del equipo (Supercopa) se
+       scopean más abajo con .ov-barca / .ov-real.
+       ══════════════════════════════════════════════════════════════ */
+    .board-ucl2, .board-supercopa, .board-copa2 {
+        display: none;
+        opacity: 0; transform: translateY(-10px);
+        transition: opacity .45s ease, transform .45s ease;
+    }
+    .board-ucl2.ready, .board-supercopa.ready, .board-copa2.ready {
+        opacity: 1; transform: translateY(0);
+    }
+
+    /* Diseño especial Champions League (estilo transmisión UEFA) — solo Barça */
+    .board-ucl2 {
+        align-items: center; gap: 2px; height: 75px; width: fit-content;
+        font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+    }
+    .ucl2-badge {
+        display: flex; align-items: center; justify-content: center;
+        width: 75px; height: 75px; flex-shrink: 0; border-radius: 4px;
+        background: #0d2ff2;
+        box-shadow: 0 8px 28px rgba(0,0,0,0.55);
+    }
+    .ucl2-badge img { width: 55px; height: 55px; object-fit: contain; filter: brightness(0) invert(1); }
+    .ucl2-badge-fallback { color: #fff; font-weight: 800; font-size: 10px; letter-spacing: .5px; }
+    .ucl2-clock {
+        display: flex; align-items: center; justify-content: center;
+        height: 75px; padding: 0 16px; flex-shrink: 0; border-radius: 4px;
+        background: #fff; color: #0a0a0a; font-weight: 700; font-size: 22px; letter-spacing: 0;
+        box-shadow: 0 8px 28px rgba(0,0,0,0.55); white-space: nowrap;
+    }
+    .ucl2-clock.live { color: #ff3b3b; }
+    .ucl2-accent { width: 8px; height: 75px; border-radius: 2px; flex-shrink: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .ucl2-accent .layer { flex: 1; }
+    .ucl2-accent-home .layer:nth-child(1) { background: #a50044; }
+    .ucl2-accent-home .layer:nth-child(2) { background: #004d98; }
+    .ucl2-accent-away .layer:nth-child(1) { background: #ffffff; }
+    .ucl2-accent-away .layer:nth-child(2) { background: #111111; }
+    .ucl2-mid {
+        display: flex; align-items: center; height: 75px; border-radius: 4px;
+        background: linear-gradient(90deg, #2319a5 0%, #0b0185 45%, #0b0185 55%, #2319a5 100%); color: #fff;
+        box-shadow: 0 8px 28px rgba(0,0,0,0.55); overflow: hidden;
+    }
+    .ucl2-code { padding: 0 24px; font-weight: 700; font-size: 26px; letter-spacing: .5px; white-space: nowrap; }
+    .ucl2-score { padding: 0 14px; font-weight: 700; font-size: 34px; min-width: 22px; text-align: center; }
+    .ucl2-sep {
+        width: 1px; height: 40px; flex-shrink: 0;
+        background: linear-gradient(to bottom, rgba(255,255,255,0) 0%, rgba(255,255,255,.55) 50%, rgba(255,255,255,0) 100%);
+    }
+    .ucl2-chevron {
+        position: relative; width: 14px; height: 75px; flex-shrink: 0;
+    }
+    .ucl2-chevron::before, .ucl2-chevron::after {
+        content: ''; position: absolute; right: 2px; width: 4px; height: 50%;
+        filter: blur(1px);
+    }
+    .ucl2-chevron::before {
+        top: 0; transform-origin: bottom right; transform: rotate(-30deg);
+        border-radius: 4px 4px 0 0;
+        background: linear-gradient(to bottom, rgba(167,163,219,0) 0%, rgba(167,163,219,.6) 100%);
+    }
+    .ucl2-chevron::after {
+        bottom: 0; transform-origin: top right; transform: rotate(30deg);
+        border-radius: 0 0 4px 4px;
+        background: linear-gradient(to top, rgba(167,163,219,0) 0%, rgba(167,163,219,.6) 100%);
+    }
+    .ucl2-chevron-left { transform: scaleX(-1); }
+
+    /* Diseño especial Supercopa de España (estructura común a los 2 equipos) */
+    .board-supercopa { align-items: stretch; gap: 8px; width: fit-content; }
+    .sc-bar { display: flex; align-items: stretch; height: 75px; border-radius: 6px; overflow: hidden; box-shadow: 0 8px 28px rgba(0,0,0,0.55); }
+    .sc-accent { width: 8px; flex-shrink: 0; display: flex; }
+    .sc-accent .layer { flex: 1; }
+    .sc-mono { display: flex; align-items: center; justify-content: center; width: 18px; flex-shrink: 0; position: relative; z-index: 2; background: #111318; }
+    .sc-mono img { height: 82px; width: auto; object-fit: contain; }
+    .sc-mono-r img { transform: scaleX(-1); }
+    .sc-team { display: flex; align-items: center; padding: 0 14px; background: #111318; color: #fff; font-weight: 800; font-size: 26px; letter-spacing: 1.2px; position: relative; z-index: 1; white-space: nowrap; }
+    .sc-scores { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 10px; background: #e2001a; }
+    .sc-score { color: #fff; font-weight: 900; font-size: 34px; min-width: 24px; text-align: center;
+        -webkit-text-stroke: 0.6px #fff; text-shadow: 0 1px 1px rgba(0,0,0,.25); }
+    .sc-badge {
+        display: flex; align-items: center; justify-content: center; width: 72px; height: 72px;
+        flex-shrink: 0; margin: 0 2px;
+    }
+    .sc-badge img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+    .sc-clock-pill { display: flex; align-items: center; justify-content: center; height: 75px; padding: 0 16px; border-radius: 6px; background: #fff; color: #0a0a0a; font-weight: 900; font-size: 22px; letter-spacing: .5px; box-shadow: 0 8px 28px rgba(0,0,0,0.55); white-space: nowrap; }
+    .sc-clock-pill.live { color: #ff3b3b; }
+    /* Acentos de Supercopa: SÍ dependen del equipo → scopeados por columna */
+    .ov-barca .sc-accent-home .layer:nth-child(1) { background: #a50044; }
+    .ov-barca .sc-accent-home .layer:nth-child(2) { background: #004d98; }
+    .ov-barca .sc-accent-away .layer:nth-child(1) { background: #ffffff; }
+    .ov-barca .sc-accent-away .layer:nth-child(2) { background: #cfa935; }
+    .ov-real .sc-accent-home .layer:nth-child(1) { background: #ffffff; }
+    .ov-real .sc-accent-home .layer:nth-child(2) { background: #c9a962; }
+    .ov-real .sc-accent-away .layer:nth-child(1) { background: #1c1c1c; }
+    .ov-real .sc-accent-away .layer:nth-child(2) { background: #4a4a4a; }
+
+    /* Diseño especial Copa del Rey (estructura común; el degradé de
+       acento va embebido en el SVG de cada equipo, con ids únicos) */
+    .board-copa2 { align-items: stretch; gap: 8px; width: fit-content; }
+    .copa2-bar { display: flex; align-items: stretch; height: 75px; border-radius: 6px; overflow: hidden; box-shadow: 0 8px 28px rgba(0,0,0,0.55); }
+    .copa2-accent { width: 8px; flex-shrink: 0; display: flex; }
+    .copa2-accent svg { width: 100%; height: 100%; display: block; }
+    .copa2-accent.away svg { transform: scaleX(-1); }
+    .copa2-team { display: flex; align-items: center; padding: 0 26px; background: #111318; color: #fff; font-weight: 800; font-size: 26px; letter-spacing: 1.2px; white-space: nowrap; }
+    .copa2-center { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 16px; background: linear-gradient(180deg, #e0114c 0%, #b8003c 100%); }
+    .copa2-score { color: #fff; font-weight: 900; font-size: 34px; min-width: 24px; text-align: center;
+        -webkit-text-stroke: 0.5px #fff; text-shadow: 0 1px 1px rgba(0,0,0,.25); }
+    .copa2-badge { display: flex; align-items: center; justify-content: center; width: 68px; height: 68px; flex-shrink: 0; }
+    .copa2-badge img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+    .copa2-clock { display: flex; align-items: center; justify-content: center; height: 75px; padding: 0 16px; border-radius: 6px; background: #fff; color: #0a0a0a; font-weight: 900; font-size: 22px; letter-spacing: .5px; box-shadow: 0 8px 28px rgba(0,0,0,0.55); white-space: nowrap; }
+    .copa2-clock.live { color: #ff3b3b; }
+</style>
+</head>
+<body>
+
+<div id="stage">
+
+    <!-- ══════════════════ COLUMNA: FC BARCELONA ══════════════════ -->
+    <div class="team-column ov-barca" data-team="barca">
+        <div class="board" id="b-board">
+            <div class="comp-block" id="b-compBlock">
+                <img class="comp-logo" id="b-compLogo" src="" alt="" referrerpolicy="no-referrer" style="display:none;">
+                <div class="supercopa-badge" id="b-supercopaBadge">
+                    <svg viewBox="0 0 40 40" width="30" height="30" xmlns="http://www.w3.org/2000/svg">
+                        <circle cx="20" cy="20" r="19" fill="#7c0013" stroke="#d4af37" stroke-width="2"/>
+                        <path d="M13 10h14v5a7 7 0 0 1-14 0v-5z" fill="#d4af37"/>
+                        <path d="M13 11.5h-2.6a2.8 2.8 0 0 0 2.6 4.3" fill="none" stroke="#d4af37" stroke-width="1.4" stroke-linecap="round"/>
+                        <path d="M27 11.5h2.6a2.8 2.8 0 0 1-2.6 4.3" fill="none" stroke="#d4af37" stroke-width="1.4" stroke-linecap="round"/>
+                        <rect x="18.3" y="21.5" width="3.4" height="4.5" fill="#d4af37"/>
+                        <rect x="14.8" y="26" width="10.4" height="2.4" rx="1" fill="#d4af37"/>
+                    </svg>
+                </div>
+            </div>
+            <div class="team-block home" id="b-homeBlock">
+                <img id="b-homeLogo" src="" alt="" referrerpolicy="no-referrer">
+                <span class="code" id="b-homeCode">---</span>
+            </div>
+            <div class="score-block home" id="b-homeScore">-</div>
+
+            <div class="status-block" id="b-statusBlock">--:--</div>
+            <div class="team-block away" id="b-awayBlock">
+                <img id="b-awayLogo" src="" alt="" referrerpolicy="no-referrer">
+                <span class="code" id="b-awayCode">---</span>
+            </div>
+            <div class="score-block away" id="b-awayScore">-</div>
+        </div>
+
+        <!-- Champions League — diseño horizontal estilo transmisión UEFA (solo Barça) -->
+        <div class="board-ucl2" id="b-boardUcl">
+            <div class="ucl2-badge">
+                <img src="assets/logochampions.png" alt="UEFA Champions League" onerror="this.style.display='none'; this.nextElementSibling.style.display='';">
+                <span class="ucl2-badge-fallback" style="display:none;">UCL</span>
+            </div>
+            <div class="ucl2-clock" id="b-uclClock">--:--</div>
+            <div class="ucl2-accent ucl2-accent-home"><div class="layer"></div><div class="layer"></div></div>
+            <div class="ucl2-mid">
+                <span class="ucl2-code" id="b-uclHomeCode">---</span>
+                <div class="ucl2-chevron"></div>
+                <span class="ucl2-score" id="b-uclHomeScore">-</span>
+                <div class="ucl2-sep"></div>
+                <span class="ucl2-score" id="b-uclAwayScore">-</span>
+                <div class="ucl2-chevron ucl2-chevron-left"></div>
+                <span class="ucl2-code" id="b-uclAwayCode">---</span>
+            </div>
+            <div class="ucl2-accent ucl2-accent-away"><div class="layer"></div><div class="layer"></div></div>
+        </div>
+
+        <!-- Supercopa de España — acento Barça + franja roja + reloj en píldora -->
+        <div class="board-supercopa" id="b-boardSupercopa">
+            <div class="sc-bar">
+                <div class="sc-accent sc-accent-home"><div class="layer"></div><div class="layer"></div></div>
+                <div class="sc-team home"><span id="b-scHomeCode">---</span></div>
+                <div class="sc-mono sc-mono-l"><img src="assets/moñosupercopaespaña.png" alt="" onerror="this.style.display='none';"></div>
+                <div class="sc-scores">
+                    <span class="sc-score" id="b-scHomeScore">-</span>
+                    <div class="sc-badge"><img src="assets/logosupercopadeespaña.png" alt="Supercopa de España" onerror="this.style.display='none';"></div>
+                    <span class="sc-score" id="b-scAwayScore">-</span>
+                </div>
+                <div class="sc-mono sc-mono-r"><img src="assets/moñosupercopaespaña.png" alt="" onerror="this.style.display='none';"></div>
+                <div class="sc-team away"><span id="b-scAwayCode">---</span></div>
+                <div class="sc-accent sc-accent-away"><div class="layer"></div><div class="layer"></div></div>
+            </div>
+            <div class="sc-clock-pill" id="b-scClock">--:--</div>
+        </div>
+
+        <!-- Copa del Rey — barra + centro grana + reloj aparte -->
+        <div class="board-copa2" id="b-boardCopa">
+            <div class="copa2-bar">
+                <div class="copa2-accent">
+                    <svg viewBox="0 0 14 44" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                            <linearGradient id="b-copa2AccentGrad" x1="0" y1="0" x2="1" y2="0">
+                                <stop offset="50%" stop-color="#004d98"/>
+                                <stop offset="50%" stop-color="#a50044"/>
+                            </linearGradient>
+                        </defs>
+                        <path d="M0,0 L14,0 L14,30 C13.7,36 13.3,41 13,44 C8,40 3,35 0,28 Z" fill="url(#b-copa2AccentGrad)"/>
+                    </svg>
+                </div>
+                <div class="copa2-team home"><span id="b-copaHomeCode">---</span></div>
+                <div class="copa2-center">
+                    <span class="copa2-score" id="b-copaHomeScore">-</span>
+                    <div class="copa2-badge"><img src="assets/logocopadelrey.png" alt="Copa del Rey" onerror="this.style.display='none';"></div>
+                    <span class="copa2-score" id="b-copaAwayScore">-</span>
+                </div>
+                <div class="copa2-team away"><span id="b-copaAwayCode">---</span></div>
+                <div class="copa2-accent away">
+                    <svg viewBox="0 0 14 44" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                            <linearGradient id="b-copa2AccentGradAway" x1="0" y1="0" x2="1" y2="0">
+                                <stop offset="50%" stop-color="#cfa935"/>
+                                <stop offset="50%" stop-color="#ffffff"/>
+                            </linearGradient>
+                        </defs>
+                        <path d="M0,0 L14,0 L14,30 C13.7,36 13.3,41 13,44 C8,40 3,35 0,28 Z" fill="url(#b-copa2AccentGradAway)"/>
+                    </svg>
+                </div>
+            </div>
+            <div class="copa2-clock" id="b-copaClock">--:--</div>
+        </div>
+
+        <div class="subtitle" id="b-subtitle"></div>
+        <div class="source-badge" id="b-source-badge"></div>
+        <div class="event-toast" id="b-eventToast">
+            <div class="et-icon" id="b-etIcon">⚽</div>
+            <div class="et-body">
+                <div class="et-title" id="b-etTitle">GOL</div>
+                <div class="et-sub"   id="b-etSub"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ══════════════════ COLUMNA: REAL MADRID ══════════════════ -->
+    <div class="team-column ov-real" data-team="real_madrid">
+        <div class="board" id="r-board">
+            <div class="comp-block" id="r-compBlock">
+                <img class="comp-logo" id="r-compLogo" src="" alt="" referrerpolicy="no-referrer" style="display:none;">
+                <div class="supercopa-badge" id="r-supercopaBadge">
+                    <svg viewBox="0 0 40 40" width="30" height="30" xmlns="http://www.w3.org/2000/svg">
+                        <circle cx="20" cy="20" r="19" fill="#7c0013" stroke="#d4af37" stroke-width="2"/>
+                        <path d="M13 10h14v5a7 7 0 0 1-14 0v-5z" fill="#d4af37"/>
+                        <path d="M13 11.5h-2.6a2.8 2.8 0 0 0 2.6 4.3" fill="none" stroke="#d4af37" stroke-width="1.4" stroke-linecap="round"/>
+                        <path d="M27 11.5h2.6a2.8 2.8 0 0 1-2.6 4.3" fill="none" stroke="#d4af37" stroke-width="1.4" stroke-linecap="round"/>
+                        <rect x="18.3" y="21.5" width="3.4" height="4.5" fill="#d4af37"/>
+                        <rect x="14.8" y="26" width="10.4" height="2.4" rx="1" fill="#d4af37"/>
+                    </svg>
+                </div>
+            </div>
+            <div class="team-block home" id="r-homeBlock">
+                <img id="r-homeLogo" src="" alt="" referrerpolicy="no-referrer">
+                <span class="code" id="r-homeCode">---</span>
+            </div>
+            <div class="score-block home" id="r-homeScore">-</div>
+
+            <div class="status-block" id="r-statusBlock">--:--</div>
+            <div class="team-block away" id="r-awayBlock">
+                <img id="r-awayLogo" src="" alt="" referrerpolicy="no-referrer">
+                <span class="code" id="r-awayCode">---</span>
+            </div>
+            <div class="score-block away" id="r-awayScore">-</div>
+        </div>
+
+        <!-- Supercopa de España — acento Real Madrid + franja roja + reloj en píldora -->
+        <div class="board-supercopa" id="r-boardSupercopa">
+            <div class="sc-bar">
+                <div class="sc-accent sc-accent-home"><div class="layer"></div><div class="layer"></div></div>
+                <div class="sc-team home"><span id="r-scHomeCode">---</span></div>
+                <div class="sc-mono sc-mono-l"><img src="assets/moñosupercopaespaña.png" alt="" onerror="this.style.display='none';"></div>
+                <div class="sc-scores">
+                    <span class="sc-score" id="r-scHomeScore">-</span>
+                    <div class="sc-badge"><img src="assets/logosupercopadeespaña.png" alt="Supercopa de España" onerror="this.style.display='none';"></div>
+                    <span class="sc-score" id="r-scAwayScore">-</span>
+                </div>
+                <div class="sc-mono sc-mono-r"><img src="assets/moñosupercopaespaña.png" alt="" onerror="this.style.display='none';"></div>
+                <div class="sc-team away"><span id="r-scAwayCode">---</span></div>
+                <div class="sc-accent sc-accent-away"><div class="layer"></div><div class="layer"></div></div>
+            </div>
+            <div class="sc-clock-pill" id="r-scClock">--:--</div>
+        </div>
+
+        <!-- Copa del Rey — barra + centro grana + reloj aparte -->
+        <div class="board-copa2" id="r-boardCopa">
+            <div class="copa2-bar">
+                <div class="copa2-accent">
+                    <svg viewBox="0 0 14 44" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                            <linearGradient id="r-copa2AccentGrad" x1="0" y1="0" x2="1" y2="0">
+                                <stop offset="50%" stop-color="#c9a962"/>
+                                <stop offset="50%" stop-color="#1c2c5b"/>
+                            </linearGradient>
+                        </defs>
+                        <path d="M0,0 L14,0 L14,30 C13.7,36 13.3,41 13,44 C8,40 3,35 0,28 Z" fill="url(#r-copa2AccentGrad)"/>
+                    </svg>
+                </div>
+                <div class="copa2-team home"><span id="r-copaHomeCode">---</span></div>
+                <div class="copa2-center">
+                    <span class="copa2-score" id="r-copaHomeScore">-</span>
+                    <div class="copa2-badge"><img src="assets/logocopadelrey.png" alt="Copa del Rey" onerror="this.style.display='none';"></div>
+                    <span class="copa2-score" id="r-copaAwayScore">-</span>
+                </div>
+                <div class="copa2-team away"><span id="r-copaAwayCode">---</span></div>
+                <div class="copa2-accent away">
+                    <svg viewBox="0 0 14 44" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                            <linearGradient id="r-copa2AccentGradAway" x1="0" y1="0" x2="1" y2="0">
+                                <stop offset="50%" stop-color="#4a4a4a"/>
+                                <stop offset="50%" stop-color="#1c1c1c"/>
+                            </linearGradient>
+                        </defs>
+                        <path d="M0,0 L14,0 L14,30 C13.7,36 13.3,41 13,44 C8,40 3,35 0,28 Z" fill="url(#r-copa2AccentGradAway)"/>
+                    </svg>
+                </div>
+            </div>
+            <div class="copa2-clock" id="r-copaClock">--:--</div>
+        </div>
+
+        <div class="subtitle" id="r-subtitle"></div>
+        <div class="source-badge" id="r-source-badge"></div>
+        <div class="event-toast" id="r-eventToast">
+            <div class="et-icon" id="r-etIcon">⚽</div>
+            <div class="et-body">
+                <div class="et-title" id="r-etTitle">GOL</div>
+                <div class="et-sub"   id="r-etSub"></div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+    <!-- Escudos descargados localmente por fetch_crests.py (opcional,
+         compartido por los 2 equipos). Si no corriste ese script,
+         window.TEAM_CRESTS queda undefined y el overlay usa
+         directamente el link en vivo de ESPN. -->
+    <script src="assets/crests-manifest.js" onerror="console.warn('ℹ️ Sin manifest local de escudos (correr fetch_crests.py es opcional)')"></script>
+
+<script>
+    // ══════════════════════════════════════════════════════════════
+    //  OVERLAY OBS — Calendario combinado FC Barcelona + Real Madrid,
+    //  en un solo browser source. Cada equipo corre su propia
+    //  instancia independiente (createTeamOverlay), pero comparten:
+    //    - el mismo HTML (una columna por equipo dentro de #stage)
+    //    - el mismo bridge.py (se distingue con ?team=barca / ?team=real_madrid)
+    //    - la misma cadena de resiliencia de datos:
+    //        1) bridge.py corriendo en localhost (python bridge.py)
+    //        2) bridge.py desplegado en Render (BRIDGE_URL)
+    //        3) fetch directo a ESPN desde el navegador
+    //        4) proxies CORS públicos como último recurso
+    //  El diseño de cada equipo (colores/logo/textura del bloque de
+    //  competición) rota automáticamente según qué torneo esté
+    //  disputando ESE equipo, de forma independiente del otro.
+    // ══════════════════════════════════════════════════════════════
+
+    // ▼▼▼ Cambiá esta URL por la de tu bridge en Render (ver README.md) ▼▼▼
+    const BRIDGE_URL = 'https://overlay-barcelona.onrender.com';
+    // ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲
+    const LOCAL_BRIDGE = 'http://localhost:8001';
+
+    // Proxies CORS públicos de último recurso (por si ESPN bloquea el fetch directo)
+    const CORS_PROXIES = [
+        u => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
+        u => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+        u => `https://api.codetabs.com/v1/proxy/?quest=${encodeURIComponent(u)}`,
+    ];
+
+    // ── Fábrica: crea una instancia completa e independiente del
+    //    widget para UN equipo. Todo el estado (state, el, timers)
+    //    queda encerrado en el closure de esta función, así que las
+    //    dos instancias (Barça / Real Madrid) nunca se pisan entre sí,
+    //    aunque compartan las mismas clases CSS. ──
+    function createTeamOverlay(P) {
+        // P = { prefix, teamId, bridgeTeam, hasUcl, competitions,
+        //       defaultPrimary, defaultSecondary, abbrFallback, goalTitle }
+        const CONFIG = { teamId: P.teamId, pollIntervalMs: 15000, competitions: P.competitions };
+
+        const $ = (id) => document.getElementById(`${P.prefix}-${id}`);
+
+        const state = { logoCache: {}, prevHomeScore: null, prevAwayScore: null, activeBoard: null,
+                        currentMatchId: null, seenEventIds: new Set(), eventToastTimer: null };
+
+        const el = {
+            board:       $('board'),
+            compBlock:   $('compBlock'),
+            compLogo:    $('compLogo'),
+            homeLogo:    $('homeLogo'),
+            awayLogo:    $('awayLogo'),
+            homeCode:    $('homeCode'),
+            awayCode:    $('awayCode'),
+            homeScore:   $('homeScore'),
+            awayScore:   $('awayScore'),
+            statusBlock: $('statusBlock'),
+            subtitle:    $('subtitle'),
+            sourceBadge: $('source-badge'),
+            // Champions (solo si el equipo la juega)
+            boardUcl:     P.hasUcl ? $('boardUcl') : null,
+            uclClock:     P.hasUcl ? $('uclClock') : null,
+            uclHomeCode:  P.hasUcl ? $('uclHomeCode') : null,
+            uclAwayCode:  P.hasUcl ? $('uclAwayCode') : null,
+            uclHomeScore: P.hasUcl ? $('uclHomeScore') : null,
+            uclAwayScore: P.hasUcl ? $('uclAwayScore') : null,
+            // Supercopa
+            boardSupercopa: $('boardSupercopa'),
+            scClock:        $('scClock'),
+            scHomeCode:     $('scHomeCode'),
+            scAwayCode:     $('scAwayCode'),
+            scHomeScore:    $('scHomeScore'),
+            scAwayScore:    $('scAwayScore'),
+            // Copa del Rey
+            boardCopa:      $('boardCopa'),
+            copaClock:      $('copaClock'),
+            copaHomeCode:   $('copaHomeCode'),
+            copaAwayCode:   $('copaAwayCode'),
+            copaHomeScore:  $('copaHomeScore'),
+            copaAwayScore:  $('copaAwayScore'),
+        };
+
+        // Todos los "tableros" posibles de ESTE equipo, para poder
+        // ocultarlos todos antes de mostrar el que corresponda.
+        const ALL_BOARDS = [el.board, el.boardSupercopa, el.boardCopa, ...(P.hasUcl ? [el.boardUcl] : [])];
+        const BOARD_DISPLAY = Object.assign({ laliga: 'grid', supercopa: 'flex', copa: 'flex' }, P.hasUcl ? { ucl: 'flex' } : {});
+        const LAYOUT_FOR_COMP = Object.assign({ laliga: el.board, supercopa: el.boardSupercopa, copa: el.boardCopa }, P.hasUcl ? { ucl: el.boardUcl } : {});
+
+        // ── Normaliza un evento crudo de ESPN al formato interno común ──
+        function extractScore(raw) {
+            if (raw == null) return null;
+            if (typeof raw === 'object') return raw.displayValue ?? raw.value ?? null;
+            return raw;
+        }
+        function normalizeEspnEvent(ev, compMeta) {
+            const comp = (ev.competitions || [])[0] || {};
+            const competitors = comp.competitors || [];
+            const home = competitors.find(c => c.homeAway === 'home') || competitors[0] || {};
+            const away = competitors.find(c => c.homeAway === 'away') || competitors[1] || {};
+            const status = comp.status || {};
+            const side = c => ({
+                id: c.team?.id, name: c.team?.displayName || c.team?.name || 'TBD',
+                abbr: c.team?.abbreviation || (c.team?.shortDisplayName || '').slice(0, 4),
+                logo: c.team?.logo || c.team?.logos?.[0]?.href, score: extractScore(c.score),
+            });
+            return {
+                id: String(ev.id), date: ev.date,
+                status: status.type?.state || 'pre',
+                clock: status.displayClock || '',
+                halftime: (status.type?.name || '').toUpperCase() === 'STATUS_HALFTIME',
+                roundName: comp.notes?.[0]?.headline || null,
+                competitionSlug: compMeta.slug, competitionKey: compMeta.key,
+                competitionName: compMeta.name,
+                theme: { primary: compMeta.primary, secondary: compMeta.secondary, accent: compMeta.accent },
+                home: side(home), away: side(away),
+            };
+        }
+
+        // ── Estrategia 1 y 2: bridge (local / Render) — ya normalizado ──
+        // El mismo bridge para los 2 equipos: ?team=barca / ?team=real_madrid
+        // le dice qué calendario devolver.
+        async function fetchViaBridge(base) {
+            const r = await fetch(`${base}/match?team=${P.bridgeTeam}&_t=${Date.now()}`, { cache: 'no-store' });
+            if (!r.ok) throw new Error(`bridge HTTP ${r.status}`);
+            const data = await r.json();
+            if (!data.matches) throw new Error('bridge sin datos');
+            return data.matches;
+        }
+
+        // ── Estrategia 3: ESPN directo desde el navegador ──
+        async function fetchEspnDirect(slug) {
+            const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/teams/${CONFIG.teamId}/schedule?fixture=true&_t=${Date.now()}`;
+            const r = await fetch(url, { cache: 'no-store' });
+            if (!r.ok) throw new Error(`ESPN HTTP ${r.status} (${slug})`);
+            const data = await r.json();
+            return data.events || [];
+        }
+        async function fetchAllDirect() {
+            const results = await Promise.allSettled(
+                CONFIG.competitions.map(c => fetchEspnDirect(c.slug).then(evs => evs.map(ev => normalizeEspnEvent(ev, c))))
+            );
+            let all = [], ok = 0;
+            results.forEach(r => { if (r.status === 'fulfilled') { ok++; all = all.concat(r.value); } });
+            if (!ok) throw new Error('ESPN directo: todas las competiciones fallaron');
+            return all;
+        }
+
+        // ── Estrategia 4: proxies CORS públicos (fallback final) ──
+        async function fetchEspnViaProxy(slug, buildProxyUrl) {
+            const target = `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/teams/${CONFIG.teamId}/schedule?fixture=true&_t=${Date.now()}`;
+            const r = await fetch(buildProxyUrl(target), { cache: 'no-store' });
+            if (!r.ok) throw new Error(`proxy HTTP ${r.status}`);
+            const data = await r.json();
+            return data.events || [];
+        }
+        async function fetchAllViaProxy(buildProxyUrl) {
+            const results = await Promise.allSettled(
+                CONFIG.competitions.map(c => fetchEspnViaProxy(c.slug, buildProxyUrl).then(evs => evs.map(ev => normalizeEspnEvent(ev, c))))
+            );
+            let all = [], ok = 0;
+            results.forEach(r => { if (r.status === 'fulfilled') { ok++; all = all.concat(r.value); } });
+            if (!ok) throw new Error('proxy: todas las competiciones fallaron');
+            return all;
+        }
+
+        // ── Orquestador: prueba cada estrategia en orden hasta que una responda ──
+        async function fetchAllSmart() {
+            const strategies = [
+                ['bridge-local',  () => fetchViaBridge(LOCAL_BRIDGE)],
+                ['bridge-render', () => fetchViaBridge(BRIDGE_URL)],
+                ['espn-directo',  fetchAllDirect],
+                ...CORS_PROXIES.map((buildUrl, i) => [`proxy-${i}`, () => fetchAllViaProxy(buildUrl)]),
+            ];
+            for (const [name, fn] of strategies) {
+                try {
+                    const all = await fn();
+                    console.log(`✅ [${P.bridgeTeam}] ${name} OK → ${all.length} partidos`);
+                    el.sourceBadge.textContent = ''; // no molestar en producción; dejar log en consola
+                    return all;
+                } catch (e) {
+                    console.warn(`⚠️ [${P.bridgeTeam}] ${name} falló:`, e.message);
+                }
+            }
+            console.error(`❌ [${P.bridgeTeam}] Todas las fuentes fallaron`);
+            return [];
+        }
+
+        // ══════════════════════════════════════════════════════════════
+        //  Eventos de partido (goles / goles en propia / tarjetas)
+        // ══════════════════════════════════════════════════════════════
+        function parseKeyEvents(raw) {
+            const out = [];
+            (raw || []).forEach((ev, i) => {
+                const typeText = ((ev.type && ev.type.text) || ev.text || '').toLowerCase();
+                let kind = null;
+                if (typeText.includes('own goal')) kind = 'goal-own';
+                else if (typeText.includes('goal kick')) kind = null; // no es un gol
+                else if (typeText.includes('goal') || typeText.includes('penalty - scored')) kind = 'goal';
+                else if (typeText.includes('yellow card')) kind = 'yellow';
+                else if (typeText.includes('red card')) kind = 'red';
+                if (!kind) return;
+                const athletes = ev.athletesInvolved || [];
+                const isGoal = kind === 'goal' || kind === 'goal-own';
+                out.push({
+                    id: String(ev.id || `${i}`),
+                    type: kind,
+                    teamId: ev.team?.id,
+                    player: athletes[0]?.displayName || null,
+                    assist: (isGoal && athletes[1]?.displayName) || null,
+                    minute: (ev.clock && (ev.clock.displayValue || ev.clock.value)) || null,
+                });
+            });
+            return out;
+        }
+        async function fetchEventsViaBridge(base, matchId, slug) {
+            const r = await fetch(`${base}/events?id=${encodeURIComponent(matchId)}&slug=${encodeURIComponent(slug)}&_t=${Date.now()}`, { cache: 'no-store' });
+            if (!r.ok) throw new Error(`bridge events HTTP ${r.status}`);
+            const data = await r.json();
+            return data.events || [];
+        }
+        async function fetchEventsEspnDirect(matchId, slug) {
+            const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/summary?event=${matchId}&_t=${Date.now()}`;
+            const r = await fetch(url, { cache: 'no-store' });
+            if (!r.ok) throw new Error(`ESPN summary HTTP ${r.status}`);
+            const data = await r.json();
+            return parseKeyEvents(data.keyEvents);
+        }
+        async function fetchEventsViaProxy(matchId, slug, buildProxyUrl) {
+            const target = `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/summary?event=${matchId}&_t=${Date.now()}`;
+            const r = await fetch(buildProxyUrl(target), { cache: 'no-store' });
+            if (!r.ok) throw new Error(`proxy events HTTP ${r.status}`);
+            const data = await r.json();
+            return parseKeyEvents(data.keyEvents);
+        }
+        async function fetchEventsSmart(matchId, slug) {
+            const strategies = [
+                () => fetchEventsViaBridge(LOCAL_BRIDGE, matchId, slug),
+                () => fetchEventsViaBridge(BRIDGE_URL, matchId, slug),
+                () => fetchEventsEspnDirect(matchId, slug),
+                ...CORS_PROXIES.map(buildUrl => () => fetchEventsViaProxy(matchId, slug, buildUrl)),
+            ];
+            for (const fn of strategies) {
+                try { return await fn(); } catch (e) { /* probar la próxima fuente */ }
+            }
+            return [];
+        }
+
+        async function pollEvents(m) {
+            if (m.status !== 'in') return;
+            if (state.currentMatchId !== m.id) {
+                state.currentMatchId = m.id;
+                state.seenEventIds = new Set();
+                return;
+            }
+            const events = await fetchEventsSmart(m.id, m.competitionSlug);
+            events.forEach(ev => {
+                if (state.seenEventIds.has(ev.id)) return;
+                state.seenEventIds.add(ev.id);
+                const teamSide = String(ev.teamId) === String(m.home.id) ? m.home : m.away;
+                showEventAlert(ev.type, teamSide, ev.player, ev.minute, ev.assist);
+            });
+        }
+
+        function showEventAlert(kind, teamSide, player, minute, assist) {
+            const toast = $('eventToast');
+            if (!toast) return;
+            const isThisTeam = String(teamSide.id) === String(CONFIG.teamId);
+            const who = (teamSide.abbr || teamSide.name || '').toUpperCase();
+            const minStr = minute ? ` · ${String(minute).replace(/'$/, '')}'` : '';
+            const assistStr = assist ? ` (Asist: ${assist})` : '';
+
+            let icon, title, sub, flashKind, glow;
+            if (kind === 'goal') {
+                icon = '⚽';
+                title = isThisTeam ? P.goalTitle : `GOL · ${who}`;
+                sub = `${player || who}${minStr}${assistStr}`;
+                flashKind = 'flash-goal'; glow = null;
+            } else if (kind === 'goal-own') {
+                icon = '⚽';
+                title = 'GOL EN PROPIA META';
+                sub = `${player || who} (${who})${minStr}`;
+                flashKind = 'flash-goal'; glow = null;
+            } else if (kind === 'red') {
+                icon = '🟥';
+                title = 'TARJETA ROJA';
+                sub = `${player || who} · ${who}${minStr}`;
+                flashKind = 'flash-card'; glow = '#ff4b4b';
+            } else {
+                icon = '🟨';
+                title = 'TARJETA AMARILLA';
+                sub = `${player || who} · ${who}${minStr}`;
+                flashKind = 'flash-card'; glow = '#ffcc00';
+            }
+
+            toast.classList.remove('goal', 'goal-own', 'yellow', 'red', 'show');
+            void toast.offsetWidth;
+            toast.classList.add(kind);
+            positionEventToast();
+
+            const activeBoard = state.activeBoard || el.board;
+            toast.style.setProperty('--et-primary', activeBoard.style.getPropertyValue('--primary') || P.defaultPrimary);
+            toast.style.setProperty('--et-secondary', activeBoard.style.getPropertyValue('--secondary') || P.defaultSecondary);
+
+            const crest = (window.TEAM_CRESTS && teamSide.id && window.TEAM_CRESTS[String(teamSide.id)]) || teamSide.logo || '';
+            $('etIcon').innerHTML = crest
+                ? `<img src="${crest}" alt="" referrerpolicy="no-referrer" onerror="this.parentElement.textContent='${icon}';">`
+                : icon;
+            $('etTitle').textContent = title;
+            $('etSub').textContent = sub;
+
+            void toast.offsetWidth;
+            toast.classList.add('show');
+            flashBoard(flashKind, glow);
+            clearTimeout(state.eventToastTimer);
+            state.eventToastTimer = setTimeout(() => toast.classList.remove('show'), 4200);
+        }
+
+        function flashBoard(kind, glowColor) {
+            const b = state.activeBoard || el.board;
+            if (glowColor) b.style.setProperty('--card-glow', glowColor);
+            b.classList.remove(kind); void b.offsetWidth;
+            b.classList.add(kind);
+        }
+
+        async function getCompetitionLogo(compMeta) {
+            if (state.logoCache[compMeta.slug] !== undefined) return state.logoCache[compMeta.slug];
+            try {
+                const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${compMeta.slug}/scoreboard?_t=${Date.now()}`;
+                const r = await fetch(url, { cache: 'no-store' });
+                const data = await r.json();
+                const href = data?.leagues?.[0]?.logos?.[0]?.href || null;
+                state.logoCache[compMeta.slug] = href;
+                return href;
+            } catch (e) {
+                state.logoCache[compMeta.slug] = null;
+                return null;
+            }
+        }
+
+        // ── Elige el partido a mostrar: en vivo > próximo > último jugado ──
+        function pickMatch(allEvents) {
+            const now = Date.now();
+            const withTs = allEvents.map(e => ({ ...e, ts: new Date(e.date).getTime() }));
+            const live = withTs.filter(e => e.status === 'in').sort((a, b) => a.ts - b.ts);
+            if (live.length) return live[0];
+            const upcoming = withTs.filter(e => e.status === 'pre' && e.ts >= now).sort((a, b) => a.ts - b.ts);
+            if (upcoming.length) return upcoming[0];
+            const played = withTs.filter(e => e.status === 'post').sort((a, b) => b.ts - a.ts);
+            if (played.length) return played[0];
+            return null;
+        }
+
+        function fmtTime(dateStr) {
+            return new Date(dateStr).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+        }
+        function fmtDate(dateStr) {
+            return new Date(dateStr).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' });
+        }
+        function isToday(dateStr) {
+            const d = new Date(dateStr), n = new Date();
+            return d.toDateString() === n.toDateString();
+        }
+        function isTomorrow(dateStr) {
+            const d = new Date(dateStr);
+            const t = new Date(); t.setDate(t.getDate() + 1);
+            return d.toDateString() === t.toDateString();
+        }
+        function fmtPreLabel(dateStr) {
+            if (isToday(dateStr)) return fmtTime(dateStr);
+            if (isTomorrow(dateStr)) return 'Mañana';
+            return fmtDate(dateStr);
+        }
+        function statusLabel(m) {
+            if (m.status === 'pre') return fmtPreLabel(m.date);
+            if (m.status === 'in') return m.halftime ? 'DESC.' : (m.clock || 'EN VIVO');
+            return 'FINAL';
+        }
+
+        async function render(m) {
+            const compMeta = CONFIG.competitions.find(c => c.slug === m.competitionSlug) || CONFIG.competitions[0];
+            const layoutKey = LAYOUT_FOR_COMP[m.competitionKey] ? m.competitionKey : 'laliga';
+
+            ALL_BOARDS.forEach(b => { b.style.display = 'none'; b.classList.remove('ready'); });
+            const activeBoard = LAYOUT_FOR_COMP[layoutKey];
+            activeBoard.style.display = BOARD_DISPLAY[layoutKey];
+            state.activeBoard = activeBoard;
+
+            const hs = m.home.score != null ? String(m.home.score) : '-';
+            const as = m.away.score != null ? String(m.away.score) : '-';
+            const label = statusLabel(m);
+            const live = m.status === 'in';
+
+            if (layoutKey === 'laliga') {
+                el.board.dataset.comp = m.competitionKey;
+                el.board.style.setProperty('--primary', m.theme?.primary || compMeta.primary);
+                el.board.style.setProperty('--secondary', m.theme?.secondary || compMeta.secondary);
+                el.board.style.setProperty('--accent', m.theme?.accent || compMeta.accent);
+
+                const logoHref = await getCompetitionLogo(compMeta);
+                if (logoHref) { el.compLogo.src = logoHref; el.compLogo.style.display = 'block'; }
+
+                setTeamLogo(el.homeLogo, m.home);
+                setTeamLogo(el.awayLogo, m.away);
+                el.homeCode.textContent = (m.home.abbr || '').toUpperCase();
+                el.awayCode.textContent = (m.away.abbr || '').toUpperCase();
+
+                if (m.status === 'pre') {
+                    el.homeScore.textContent = '-'; el.awayScore.textContent = '-';
+                } else {
+                    if (state.prevHomeScore !== null && hs !== state.prevHomeScore) flashGoal(el.homeScore);
+                    if (state.prevAwayScore !== null && as !== state.prevAwayScore) flashGoal(el.awayScore);
+                    el.homeScore.textContent = hs; el.awayScore.textContent = as;
+                }
+
+                el.statusBlock.classList.toggle('live', live);
+                el.statusBlock.innerHTML = live ? `<span class="live-dot"></span>${label}` : label;
+            } else {
+                // ── Diseños especiales: este equipo siempre a la izquierda,
+                //    sin importar si juega de local. ──
+                const teamIsHome = String(m.home.id) === String(CONFIG.teamId);
+                const mine     = teamIsHome ? m.home : m.away;
+                const opponent = teamIsHome ? m.away : m.home;
+                const mineScore     = teamIsHome ? hs : as;
+                const opponentScore = teamIsHome ? as : hs;
+                const mineWasPrev     = teamIsHome ? state.prevHomeScore : state.prevAwayScore;
+                const opponentWasPrev = teamIsHome ? state.prevAwayScore : state.prevHomeScore;
+
+                let codeEls, scoreEls, clockEl;
+                if (layoutKey === 'ucl') {
+                    codeEls = [el.uclHomeCode, el.uclAwayCode];
+                    scoreEls = [el.uclHomeScore, el.uclAwayScore];
+                    clockEl = el.uclClock;
+                } else if (layoutKey === 'supercopa') {
+                    codeEls = [el.scHomeCode, el.scAwayCode];
+                    scoreEls = [el.scHomeScore, el.scAwayScore];
+                    clockEl = el.scClock;
+                } else {
+                    codeEls = [el.copaHomeCode, el.copaAwayCode];
+                    scoreEls = [el.copaHomeScore, el.copaAwayScore];
+                    clockEl = el.copaClock;
+                }
+
+                codeEls[0].textContent = (mine.abbr || P.abbrFallback).toUpperCase();
+                codeEls[1].textContent = (opponent.abbr || '').toUpperCase();
+
+                if (m.status === 'pre') {
+                    scoreEls[0].textContent = '-'; scoreEls[1].textContent = '-';
+                } else {
+                    if (mineWasPrev !== null && mineScore !== mineWasPrev) flashGoal(scoreEls[0]);
+                    if (opponentWasPrev !== null && opponentScore !== opponentWasPrev) flashGoal(scoreEls[1]);
+                    scoreEls[0].textContent = mineScore; scoreEls[1].textContent = opponentScore;
+                }
+
+                clockEl.classList.toggle('live', live);
+                clockEl.textContent = label;
+            }
+
+            state.prevHomeScore = hs; state.prevAwayScore = as;
+
+            el.subtitle.textContent = `${m.competitionName}${m.roundName ? ' · ' + m.roundName : ''}`;
+            el.subtitle.classList.add('ready');
+
+            void activeBoard.offsetWidth;
+            activeBoard.classList.add('ready');
+
+            positionEventToast();
+        }
+
+        function positionEventToast() {
+            const toast = $('eventToast');
+            const b = state.activeBoard || el.board;
+            if (!toast || !b) return;
+            toast.style.left = b.offsetLeft + 'px';
+            toast.style.top  = (b.offsetTop + b.offsetHeight) + 'px';
+        }
+
+        function setTeamLogo(imgEl, side) {
+            const local = window.TEAM_CRESTS && side.id ? window.TEAM_CRESTS[String(side.id)] : null;
+            const wanted = local || side.logo || '';
+            if (!wanted) { imgEl.style.display = 'none'; return; }
+            if (imgEl.dataset.wanted === wanted && imgEl.style.display !== 'none') return;
+            imgEl.dataset.wanted = wanted;
+            imgEl.style.display = '';
+            imgEl.onerror = () => { imgEl.style.display = 'none'; };
+            imgEl.src = wanted;
+        }
+
+        function flashGoal(scoreEl) {
+            scoreEl.classList.remove('pulse'); void scoreEl.offsetWidth;
+            scoreEl.classList.add('pulse');
+            flashBoard('flash-goal', null);
+        }
+
+        async function poll() {
+            try {
+                const all = await fetchAllSmart();
+                if (!all.length) { console.warn(`⚠️ [${P.bridgeTeam}] Sin datos de calendario`); return; }
+                const picked = pickMatch(all);
+                if (!picked) { console.warn(`⚠️ [${P.bridgeTeam}] No se encontró partido para mostrar`); return; }
+                await render(picked);
+                pollEvents(picked).catch(() => {});
+            } catch (err) {
+                console.error(`❌ [${P.bridgeTeam}] Error en poll():`, err);
+            }
+        }
+
+        return {
+            start() {
+                console.log(`🚀 Overlay ${P.bridgeTeam} iniciado | bridges: local=${LOCAL_BRIDGE} render=${BRIDGE_URL}`);
+                poll();
+                setInterval(poll, CONFIG.pollIntervalMs);
+            }
+        };
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Instancias: una por equipo, cada una con su propia config.
+    // ══════════════════════════════════════════════════════════════
+    const barcaOverlay = createTeamOverlay({
+        prefix: 'b',
+        teamId: 83,                 // FC Barcelona en ESPN
+        bridgeTeam: 'barca',
+        hasUcl: true,
+        abbrFallback: 'FCB',
+        goalTitle: '¡GOOOL BARÇA!',
+        defaultPrimary: '#a50044',
+        defaultSecondary: '#004d98',
+        competitions: [
+            { slug: 'esp.1',           key: 'laliga',    name: 'LaLiga',
+              primary: '#e2001a', secondary: '#0a0a0a', accent: '#ffcc00' },
+            { slug: 'uefa.champions',  key: 'ucl',       name: 'UEFA Champions League',
+              primary: '#0e1a4b', secondary: '#00308f', accent: '#8fd3ff' },
+            { slug: 'esp.copa_del_rey',key: 'copa',      name: 'Copa del Rey',
+              primary: '#7a0019', secondary: '#2b0009', accent: '#d4af37' },
+            { slug: 'esp.super_cup',   key: 'supercopa', name: 'Supercopa de España',
+              primary: '#111111', secondary: '#3a3a3a', accent: '#d4a017' },
+        ],
+    });
+
+    const realMadridOverlay = createTeamOverlay({
+        prefix: 'r',
+        teamId: 86,                 // Real Madrid en ESPN
+        bridgeTeam: 'real_madrid',
+        hasUcl: false,               // sin Champions League, a pedido
+        abbrFallback: 'RMA',
+        goalTitle: '¡GOOOL MADRID!',
+        defaultPrimary: '#1c2c5b',
+        defaultSecondary: '#c9a962',
+        competitions: [
+            { slug: 'esp.1',           key: 'laliga',    name: 'LaLiga',
+              primary: '#e2001a', secondary: '#0a0a0a', accent: '#ffcc00' },
+            { slug: 'esp.copa_del_rey',key: 'copa',      name: 'Copa del Rey',
+              primary: '#7a0019', secondary: '#2b0009', accent: '#d4af37' },
+            { slug: 'esp.super_cup',   key: 'supercopa', name: 'Supercopa de España',
+              primary: '#111111', secondary: '#3a3a3a', accent: '#d4a017' },
+        ],
+    });
+
+    barcaOverlay.start();
+    realMadridOverlay.start();
+</script>
+</body>
+</html>

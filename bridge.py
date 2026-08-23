@@ -1,9 +1,12 @@
-"""Free CORS bridge for the FC Barcelona calendar overlay.
+"""Free CORS bridge for the FC Barcelona / Real Madrid calendar overlays.
 
 Source: ESPN's public (unofficial) soccer endpoints — no API key required.
-Merges the team's schedule across LaLiga, Champions League, Copa del Rey
-and Supercopa de España into a single normalized list, so the front-end
-doesn't need to know which source/competition it came from.
+Un solo bridge sirve a los dos overlays: qué equipo se pide se elige con
+el query param ?team=barca|real_madrid (default: barca, para no romper
+al overlay del Barça que ya está desplegado). Cada equipo trae sus
+propias competiciones (Real Madrid no incluye Champions League, a
+pedido) y se combinan en un solo calendario normalizado, así el
+front-end no necesita saber de qué fuente/competición vino cada partido.
 """
 
 import json
@@ -16,13 +19,14 @@ from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(os.environ.get("PORT", 8001))
-TEAM_ID = 83  # FC Barcelona en ESPN
 ESPN_BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer"
 AR_TZ = timezone(timedelta(hours=-3))
 CACHE_SECONDS = 8
 _cache = {}
 
-# slug ESPN -> metadatos del torneo (colores/nombre usados por el front-end)
+# slug ESPN -> metadatos del torneo (colores/nombre usados por el front-end).
+# Compartido entre equipos: el diseño de cada bloque de competición es el
+# mismo tema visual sin importar a quién le toque jugarlo.
 COMPETITIONS = {
     "esp.1":            {"key": "laliga",    "name": "LaLiga",
                           "primary": "#e2001a", "secondary": "#0a0a0a", "accent": "#ffcc00"},
@@ -33,6 +37,21 @@ COMPETITIONS = {
     "esp.super_cup":     {"key": "supercopa", "name": "Supercopa de España",
                           "primary": "#111111", "secondary": "#3a3a3a", "accent": "#d4a017"},
 }
+
+# equipo -> id ESPN + qué competiciones se le siguen. Real Madrid queda
+# sin Champions League a pedido (el resto de las competiciones son las
+# mismas 3 que ya usaba el overlay del Barça).
+TEAMS = {
+    "barca": {
+        "id": 83, "name": "FC Barcelona",
+        "competitions": ["esp.1", "uefa.champions", "esp.copa_del_rey", "esp.super_cup"],
+    },
+    "real_madrid": {
+        "id": 86, "name": "Real Madrid",
+        "competitions": ["esp.1", "esp.copa_del_rey", "esp.super_cup"],
+    },
+}
+DEFAULT_TEAM = "barca"
 
 
 class SourceError(RuntimeError):
@@ -145,9 +164,9 @@ def normalize_event(event, slug):
     }
 
 
-def fetch_competition(slug):
-    url = f"{ESPN_BASE}/{slug}/teams/{TEAM_ID}/schedule?fixture=true"
-    data = get_json(url, f"schedule-{slug}")
+def fetch_competition(slug, team_id):
+    url = f"{ESPN_BASE}/{slug}/teams/{team_id}/schedule?fixture=true"
+    data = get_json(url, f"schedule-{slug}-{team_id}")
     events = data.get("events") or []
     return [normalize_event(ev, slug) for ev in events]
 
@@ -214,15 +233,16 @@ def espn_key_events(slug, match_id):
     return events
 
 
-def all_matches():
+def all_matches(team_key):
+    team = TEAMS[team_key]
     matches = []
     errors = []
-    for slug in COMPETITIONS:
+    for slug in team["competitions"]:
         try:
-            matches.extend(fetch_competition(slug))
+            matches.extend(fetch_competition(slug, team["id"]))
         except SourceError as exc:
             errors.append(f"{slug}: {exc}")
-            log(f"⚠️  {slug} falló: {exc}")
+            log(f"⚠️  {team_key}/{slug} falló: {exc}")
     return matches, errors
 
 
@@ -230,19 +250,27 @@ class Handler(BaseHTTPRequestHandler):
     def do_OPTIONS(self):
         self.send_response(204); self.cors(); self.end_headers()
 
+    def team_from_query(self, qs):
+        team_key = (qs.get("team") or [DEFAULT_TEAM])[0]
+        return team_key if team_key in TEAMS else None
+
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
+        qs = urllib.parse.parse_qs(parsed.query)
         try:
             if path == "/match":
-                matches, errors = all_matches()
-                self.send_json({"team": "FC Barcelona", "teamId": TEAM_ID,
+                team_key = self.team_from_query(qs)
+                if not team_key:
+                    self.send_json({"error": f"team inválido, usar uno de: {list(TEAMS)}"}, 400)
+                    return
+                matches, errors = all_matches(team_key)
+                self.send_json({"team": TEAMS[team_key]["name"], "teamId": TEAMS[team_key]["id"],
                                  "matches": matches, "_debug": {"count": len(matches), "errors": errors}})
             elif path == "/logos":
                 logos = {slug: fetch_competition_logo(slug) for slug in COMPETITIONS}
                 self.send_json({"logos": logos})
             elif path == "/events":
-                qs = urllib.parse.parse_qs(parsed.query)
                 match_id = (qs.get("id") or [None])[0]
                 slug = (qs.get("slug") or [None])[0]
                 if not match_id or slug not in COMPETITIONS:
@@ -250,10 +278,15 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     self.send_json({"events": espn_key_events(slug, match_id)})
             elif path in ("/", "/health"):
-                matches, errors = all_matches()
+                team_key = self.team_from_query(qs)
+                if not team_key:
+                    self.send_json({"error": f"team inválido, usar uno de: {list(TEAMS)}"}, 400)
+                    return
+                matches, errors = all_matches(team_key)
                 self.send_json({"status": "ok", "provider": "espn", "free": True,
-                                 "count": len(matches), "tokenRequired": False,
-                                 "endpoints": ["/match", "/logos", "/events?id=&slug="]})
+                                 "team": TEAMS[team_key]["name"], "count": len(matches), "tokenRequired": False,
+                                 "teams": list(TEAMS),
+                                 "endpoints": ["/match?team=barca|real_madrid", "/logos", "/events?id=&slug="]})
             else:
                 self.send_json({"error": "Not found"}, 404)
         except Exception as exc:
@@ -278,5 +311,5 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
-    log(f"Bridge Barça corriendo en el puerto {PORT} (fuente: ESPN, 4 competiciones)")
+    log(f"Bridge corriendo en el puerto {PORT} (fuente: ESPN) — equipos: {', '.join(TEAMS)}")
     server.serve_forever()
