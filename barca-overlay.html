@@ -7,11 +7,24 @@
 <style>
     @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700&display=swap');
     * { box-sizing: border-box; }
-    body {
-        margin: 0; padding: 14px;
+    html, body {
+        margin: 0; padding: 0;
+        width: 100%; height: 100%;
         background: transparent;
         font-family: 'Barlow Condensed', sans-serif;
         overflow: hidden;
+    }
+    /* ── Escenario responsive: agrupa todo el overlay y lo escala/centra
+       automáticamente según el tamaño real de la fuente de navegador en
+       OBS (ver fitStage() al final del script). Así el diseño nunca se
+       recorta ni queda descentrado, sea cual sea el tamaño del cuadro. ── */
+    #stage {
+        position: fixed;
+        top: 50%; left: 50%;
+        transform: translate(-50%, -50%) scale(var(--stage-scale, 1));
+        transform-origin: center center;
+        padding: 14px;
+        width: fit-content;
     }
 
     /* ───────────────────────── CONTENEDOR ───────────────────────── */
@@ -293,6 +306,7 @@
 </head>
 <body>
 
+<div id="stage">
     <div class="board" id="board">
         <div class="comp-block" id="compBlock">
             <img id="compLogo" src="" alt="" referrerpolicy="no-referrer" style="display:none;">
@@ -397,6 +411,7 @@
 
     <div class="subtitle" id="subtitle"></div>
     <div id="source-badge"></div>
+</div>
 
     <!-- Escudos descargados localmente por fetch_crests.py (opcional).
          Si no corriste ese script, window.TEAM_CRESTS queda undefined
@@ -777,7 +792,32 @@
         }
     }
 
+    // ══════════════════════════════════════════════════════════════
+    //  Responsive: escala #stage para que el overlay siempre entre
+    //  completo en la ventana del Browser Source de OBS, centrado,
+    //  sea cual sea el tamaño que le pongas al cuadro (y sin recortes
+    //  ni desbordes). Se recalcula al redimensionar y cada vez que
+    //  cambia el contenido (nuevo partido, texto de estado, etc.).
+    // ══════════════════════════════════════════════════════════════
+    const stage = document.getElementById('stage');
+    function fitStage() {
+        // offsetWidth/Height reflejan el tamaño natural (sin transform),
+        // así que no hace falta resetear el scale antes de medir.
+        stage.style.setProperty('--stage-scale', 1);
+        const naturalW = stage.offsetWidth;
+        const naturalH = stage.offsetHeight;
+        if (!naturalW || !naturalH) return;
+        const scale = Math.min(window.innerWidth / naturalW, window.innerHeight / naturalH);
+        // Margen de aire del 6% y tope para que los escudos no se pixelen
+        // si el cuadro de OBS es mucho más grande que el diseño base.
+        const clamped = Math.min(Math.max(scale * 0.94, 0.35), 3);
+        stage.style.setProperty('--stage-scale', clamped);
+    }
+    window.addEventListener('resize', fitStage);
+    new ResizeObserver(fitStage).observe(stage);
+
     console.log(`🚀 Overlay Barça iniciado | bridges: local=${LOCAL_BRIDGE} render=${BRIDGE_URL}`);
+    fitStage();
     poll();
     setInterval(poll, CONFIG.pollIntervalMs);
 </script>
