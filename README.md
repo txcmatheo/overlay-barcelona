@@ -1,20 +1,41 @@
-# Overlay Calendario FC Barcelona
+# Overlay Champions League — Grandes de Europa
 
-Overlay para OBS que muestra automáticamente el partido del Barça (en vivo,
-el próximo o el último jugado) en LaLiga, Champions League, Copa del Rey y
-Supercopa de España. El diseño del bloque de competición (color, logo y
-textura) cambia solo según en qué torneo esté jugando el equipo.
+Overlay para OBS, **separado** del de FC Barcelona / Real Madrid, que no
+sigue a un equipo puntual: muestra **cualquier partido de UEFA Champions
+League** en el que juegue alguno de los "grandes" de las 5 grandes ligas
+(en vivo, el próximo o el último jugado). Si hay varios en simultáneo
+(típico martes/miércoles de Champions), rota entre ellos.
+
+## Equipos incluidos
+
+Editables en `BIG_CLUBS`, tanto en `bridge.py` como en
+`overlay-champions.html` (si cambiás la lista, cambiala en los dos
+lados para que el fallback sin bridge también coincida):
+
+| Liga | Equipos |
+|---|---|
+| LaLiga | Real Madrid, Barcelona, Atlético Madrid |
+| Premier League | Manchester City, Manchester United, Liverpool, Arsenal, Chelsea, Tottenham |
+| Bundesliga | Bayern Múnich, Borussia Dortmund, Bayer Leverkusen, RB Leipzig |
+| Serie A | Juventus, Inter, Milan, Napoli |
+| Ligue 1 | Paris Saint-Germain, Marsella, Mónaco |
+
+No están hardcodeados por ID de ESPN: el bridge busca esos nombres en el
+plantel de cada liga y resuelve los IDs solo, así que si en algún
+momento agregás o sacás un equipo de la lista, no hace falta ir a buscar
+ningún ID a mano.
 
 ## Fuente de datos
 
 - ESPN, endpoints públicos (no oficiales) de fútbol — sin API key.
-- Se consultan las 4 competiciones (`esp.1`, `uefa.champions`,
-  `esp.copa_del_rey`, `esp.super_cup`) y se combinan en un solo calendario.
+- El bridge le pregunta a ESPN el calendario de Champions de cada uno de
+  esos equipos y los combina en una sola lista **sin duplicados** (si
+  dos "grandes" se cruzan entre sí, el partido aparece una sola vez).
 
-El overlay prueba las fuentes en este orden, igual que el overlay del
-Mundial, y usa la primera que responda:
+El overlay prueba las fuentes en este orden, y usa la primera que
+responda:
 
-1. `bridge.py` corriendo en tu máquina (`http://localhost:8001`)
+1. `bridge.py` corriendo en tu máquina (`http://localhost:8002`)
 2. `bridge.py` desplegado en Render (`BRIDGE_URL` en el HTML)
 3. Fetch directo del navegador a ESPN
 4. Proxies CORS públicos, como último recurso
@@ -25,59 +46,40 @@ Mundial, y usa la primera que responda:
 python bridge.py
 ```
 
-Luego revisá:
+Corre en el puerto **8002** (distinto al 8001 del overlay del Barça),
+así podés tener los dos bridges abiertos al mismo tiempo si usás ambos
+overlays juntos. Revisá:
 
-- `http://localhost:8001/health`
-- `http://localhost:8001/match`
+- `http://localhost:8002/health`
+- `http://localhost:8002/match`
 
-Abrí `barca-overlay.html`. El overlay sondea el bridge local cada 15
-segundos. Dejá la ventana de PowerShell abierta; cerrala con `Ctrl+C`.
+Abrí `overlay-champions.html`. El overlay sondea el bridge local cada
+15 segundos. Dejá la ventana de PowerShell abierta; cerrala con
+`Ctrl+C`.
 
 ## Desplegar en Render
 
-1. Subí esta carpeta a un repo (GitHub/GitLab).
+1. Subí esta carpeta a un repo (GitHub/GitLab) — puede ser el mismo
+   repo del overlay del Barça, en otra carpeta, o uno aparte.
 2. En Render, "New → Blueprint" y apuntá a `render.yaml`. No hace falta
    ninguna variable de entorno secreta.
 3. Copiá la URL que te da Render (algo como
-   `https://overlay-barca-bridge.onrender.com`) y pegala en
-   `barca-overlay.html`, en la constante `BRIDGE_URL`.
-
-## Escudos de los rivales (opcional, recomendado)
-
-Por defecto los escudos de los equipos se cargan en vivo desde ESPN. Como
-los rivales del Barça cambian cada semana, no vienen pre-descargados —
-pero podés bajarlos vos con:
-
-```powershell
-python fetch_crests.py
-```
-
-Esto lee el calendario real de las 4 competiciones y guarda cada escudo
-que aparece en `assets/crests/`, más un `assets/crests-manifest.js` que el
-overlay usa automáticamente. Si un rival nuevo aparece más adelante en la
-temporada (por ejemplo, un cruce de Champions que recién se define), el
-overlay sigue funcionando: mientras no lo hayas vuelto a correr, usa el
-link en vivo de ESPN para ese equipo puntual.
-
-Convine correrlo cada tanto (por ejemplo, antes de cada jornada) con:
-
-```powershell
-python fetch_crests.py --force   # vuelve a bajar todo, por si algún club cambió de escudo
-```
+   `https://overlay-champions-bridge.onrender.com`) y pegala en
+   `overlay-champions.html`, en la constante `BRIDGE_URL`.
 
 ## Usar en OBS
 
-Agregá `barca-overlay.html` como **Browser Source**. El fondo es
-transparente, así que se puede superponer directamente sobre la señal.
+Agregá `overlay-champions.html` como **Browser Source** (fondo
+transparente). Es un proyecto totalmente aparte del de Barça/Real
+Madrid — podés tenerlo como una fuente más en la misma escena, o en una
+escena distinta.
 
 ## Archivos
 
-| Archivo                  | Qué hace                                                     |
-|----------------------------|----------------------------------------------------------------|
-| `barca-overlay.html`       | El overlay en sí (HTML/CSS/JS, sin dependencias)               |
-| `bridge.py`                | Proxy CORS + normalizador de datos de ESPN                     |
-| `fetch_crests.py`          | Descarga local de escudos (opcional, mejora la confiabilidad)  |
-| `assets/crests/`           | Escudos descargados (se genera al correr `fetch_crests.py`)    |
-| `assets/crests-manifest.js`| Mapa equipo → escudo local (lo genera `fetch_crests.py`)       |
-| `render.yaml`              | Config de despliegue en Render                                 |
-| `requirements.txt`         | Sin dependencias externas (solo librería estándar)              |
+| Archivo                       | Qué hace                                                       |
+|--------------------------------|------------------------------------------------------------------|
+| `overlay-champions.html`       | El overlay en sí (HTML/CSS/JS, sin dependencias)                |
+| `bridge.py`                    | Resuelve los "grandes" por nombre + proxy CORS + normalizador   |
+| `render.yaml`                  | Config de despliegue en Render                                  |
+| `requirements.txt`             | Sin dependencias externas (solo librería estándar)               |
+| `assets/logochampions.png`     | Logo de la Champions usado en el tablero                        |

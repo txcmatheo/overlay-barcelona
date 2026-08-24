@@ -1,57 +1,52 @@
-"""Free CORS bridge for the FC Barcelona / Real Madrid calendar overlays.
+"""Free CORS bridge for the "Champions League — grandes de Europa" overlay.
 
 Source: ESPN's public (unofficial) soccer endpoints — no API key required.
-Un solo bridge sirve a los dos overlays: qué equipo se pide se elige con
-el query param ?team=barca|real_madrid (default: barca, para no romper
-al overlay del Barça que ya está desplegado). Cada equipo trae sus
-propias competiciones (Real Madrid no incluye Champions League, a
-pedido) y se combinan en un solo calendario normalizado, así el
-front-end no necesita saber de qué fuente/competición vino cada partido.
+A diferencia de bridge.py de overlay-barca (que sigue a UN equipo puntual
+en varias competiciones), este bridge sigue a un GRUPO de equipos grandes
+de las 5 grandes ligas (LaLiga, Premier League, Bundesliga, Serie A,
+Ligue 1) pero SOLO en la UEFA Champions League, y devuelve todos sus
+partidos combinados (sin duplicados) para que el overlay muestre
+cualquier cruce relevante — no uno fijo.
+
+Los equipos no están hardcodeados por ID: se resuelven por nombre contra
+la lista de equipos de cada liga en ESPN (resolve_big_teams), así que si
+ESPN cambia un ID no rompe nada. El resultado se cachea unas horas.
 """
 
 import json
 import os
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-PORT = int(os.environ.get("PORT", 8001))
+PORT = int(os.environ.get("PORT", 8002))
 ESPN_BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer"
 AR_TZ = timezone(timedelta(hours=-3))
 CACHE_SECONDS = 8
+TEAMS_CACHE_SECONDS = 6 * 3600  # los planteles/nombres casi no cambian
 _cache = {}
 
-# slug ESPN -> metadatos del torneo (colores/nombre usados por el front-end).
-# Compartido entre equipos: el diseño de cada bloque de competición es el
-# mismo tema visual sin importar a quién le toque jugarlo.
-COMPETITIONS = {
-    "esp.1":            {"key": "laliga",    "name": "LaLiga",
-                          "primary": "#e2001a", "secondary": "#0a0a0a", "accent": "#ffcc00"},
-    "uefa.champions":    {"key": "ucl",       "name": "UEFA Champions League",
-                          "primary": "#0e1a4b", "secondary": "#00308f", "accent": "#8fd3ff"},
-    "esp.copa_del_rey":  {"key": "copa",      "name": "Copa del Rey",
-                          "primary": "#7a0019", "secondary": "#2b0009", "accent": "#d4af37"},
-    "esp.super_cup":     {"key": "supercopa", "name": "Supercopa de España",
-                          "primary": "#111111", "secondary": "#3a3a3a", "accent": "#d4a017"},
+UCL_SLUG = "uefa.champions"
+UCL_META = {"key": "ucl", "name": "UEFA Champions League",
+            "primary": "#0e1a4b", "secondary": "#00308f", "accent": "#8fd3ff"}
+
+# ── "Grandes" de cada una de las 5 grandes ligas ──
+# Editá esta lista a gusto: alcanza con que el nombre aparezca (parcial,
+# sin tildes) en el displayName que usa ESPN para ese equipo. Podés sacar
+# o agregar equipos según a quién le quieras seguir la pista.
+BIG_CLUBS = {
+    "esp.1": ["Real Madrid", "Barcelona", "Atletico Madrid"],
+    "eng.1": ["Manchester City", "Manchester United", "Liverpool", "Arsenal", "Chelsea", "Tottenham"],
+    "ger.1": ["Bayern Munich", "Borussia Dortmund", "Bayer Leverkusen", "RB Leipzig"],
+    "ita.1": ["Juventus", "Inter Milan", "AC Milan", "Napoli"],
+    "fra.1": ["Paris Saint-Germain", "Marseille", "Monaco"],
 }
 
-# equipo -> id ESPN + qué competiciones se le siguen. Real Madrid queda
-# sin Champions League a pedido (el resto de las competiciones son las
-# mismas 3 que ya usaba el overlay del Barça).
-TEAMS = {
-    "barca": {
-        "id": 83, "name": "FC Barcelona",
-        "competitions": ["esp.1", "uefa.champions", "esp.copa_del_rey", "esp.super_cup"],
-    },
-    "real_madrid": {
-        "id": 86, "name": "Real Madrid",
-        "competitions": ["esp.1", "esp.copa_del_rey", "esp.super_cup"],
-    },
-}
-DEFAULT_TEAM = "barca"
+_big_teams_cache = None  # (timestamp, {team_id: {id, name, abbr, league}})
 
 
 class SourceError(RuntimeError):
@@ -62,13 +57,13 @@ def log(message):
     print(f"[{datetime.now(AR_TZ).strftime('%H:%M:%S')}] {message}", flush=True)
 
 
-def get_json(url, cache_key=None):
+def get_json(url, cache_key=None, ttl=CACHE_SECONDS):
     now = time.time()
     cached = _cache.get(cache_key) if cache_key else None
-    if cached and now - cached[0] < CACHE_SECONDS:
+    if cached and now - cached[0] < ttl:
         return cached[1]
     request = urllib.request.Request(url, headers={
-        "Accept": "application/json", "User-Agent": "Mozilla/5.0 overlay-barca/1.0"
+        "Accept": "application/json", "User-Agent": "Mozilla/5.0 overlay-champions/1.0"
     })
     try:
         with urllib.request.urlopen(request, timeout=15) as response:
@@ -82,6 +77,57 @@ def get_json(url, cache_key=None):
     return payload
 
 
+def norm(text):
+    """Sin tildes/mayúsculas, para comparar nombres sin depender de cómo
+    los escriba ESPN exactamente (ej. 'Bayern München' vs 'Bayern Munich')."""
+    text = unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode("ascii")
+    return text.lower().strip()
+
+
+def resolve_big_teams(force=False):
+    """Resuelve BIG_CLUBS (nombres) a IDs reales de ESPN, consultando el
+    plantel de cada una de las 5 ligas. Se cachea varias horas."""
+    global _big_teams_cache
+    now = time.time()
+    if not force and _big_teams_cache and now - _big_teams_cache[0] < TEAMS_CACHE_SECONDS:
+        return _big_teams_cache[1]
+
+    registry = {}
+    for league_slug, names in BIG_CLUBS.items():
+        try:
+            data = get_json(f"{ESPN_BASE}/{league_slug}/teams?limit=40",
+                             f"teams-{league_slug}", ttl=TEAMS_CACHE_SECONDS)
+        except SourceError as exc:
+            log(f"⚠️  no pude traer el plantel de {league_slug}: {exc}")
+            # si falla pero había una versión vieja cacheada, seguimos con esa
+            if _big_teams_cache:
+                registry.update({k: v for k, v in _big_teams_cache[1].items() if v["league"] == league_slug})
+            continue
+        teams = (((data.get("sports") or [{}])[0].get("leagues") or [{}])[0].get("teams") or [])
+        for entry in teams:
+            team = entry.get("team") or {}
+            tid = team.get("id")
+            display = team.get("displayName") or team.get("name") or ""
+            nd = norm(display)
+            for candidate in names:
+                nc = norm(candidate)
+                if nc and (nc in nd or nd in nc):
+                    registry[str(tid)] = {
+                        "id": tid, "name": display,
+                        "abbr": team.get("abbreviation") or (team.get("shortDisplayName") or "")[:4],
+                        "logo": team.get("logo") or (team.get("logos") or [{}])[0].get("href"),
+                        "league": league_slug,
+                    }
+                    break
+
+    _big_teams_cache = (now, registry)
+    faltantes = sum(len(v) for v in BIG_CLUBS.values()) - len(registry)
+    log(f"🏆 equipos grandes resueltos: {len(registry)} "
+        f"({', '.join(sorted(t['name'] for t in registry.values()))})"
+        + (f" — ⚠️ {faltantes} nombre(s) de BIG_CLUBS no matchearon ningún equipo" if faltantes > 0 else ""))
+    return registry
+
+
 def espn_state(status):
     return ((status or {}).get("type") or {}).get("state", "pre")  # pre | in | post
 
@@ -90,20 +136,25 @@ def espn_halftime(status):
     return ((status or {}).get("type") or {}).get("name", "").upper() == "STATUS_HALFTIME"
 
 
-_team_logo_cache = {}  # team_id -> href | None (escudos casi nunca cambian, se cachea para siempre)
+def extract_score(raw):
+    if raw is None:
+        return None
+    if isinstance(raw, dict):
+        return raw.get("displayValue") or raw.get("value")
+    return raw
 
 
-def fetch_team_logo(team_id, slug):
-    """Fallback: el endpoint de calendario a veces no trae el escudo del rival.
-    Se le pregunta puntualmente a ESPN por ese equipo y se cachea en memoria,
-    así el bridge lo resuelve solo, sin depender de ningún script local."""
+_team_logo_cache = {}
+
+
+def fetch_team_logo(team_id):
     if not team_id:
         return None
     if team_id in _team_logo_cache:
         return _team_logo_cache[team_id]
     href = None
     try:
-        url = f"{ESPN_BASE}/{slug}/teams/{team_id}"
+        url = f"{ESPN_BASE}/{UCL_SLUG}/teams/{team_id}"
         data = get_json(url, f"teaminfo-{team_id}")
         team = data.get("team") or {}
         href = team.get("logo") or (team.get("logos") or [{}])[0].get("href")
@@ -113,20 +164,7 @@ def fetch_team_logo(team_id, slug):
     return href
 
 
-def extract_score(raw):
-    """ESPN a veces manda el score como número/string simple, y otras veces
-    como un objeto tipo {"value": 1, "displayValue": "1"}. Esto normaliza
-    ambos casos a un string/None simple, para que el front-end nunca reciba
-    un objeto (y termine mostrando "[object Object]" en el marcador)."""
-    if raw is None:
-        return None
-    if isinstance(raw, dict):
-        return raw.get("displayValue") or raw.get("value")
-    return raw
-
-
-def normalize_event(event, slug):
-    meta = COMPETITIONS[slug]
+def normalize_event(event):
     competition = (event.get("competitions") or [{}])[0]
     competitors = competition.get("competitors") or []
     home = next((c for c in competitors if c.get("homeAway") == "home"), competitors[0] if competitors else {})
@@ -138,7 +176,7 @@ def normalize_event(event, slug):
         team_id = team.get("id")
         logo = team.get("logo") or (team.get("logos") or [{}])[0].get("href")
         if not logo:
-            logo = fetch_team_logo(team_id, slug)
+            logo = fetch_team_logo(team_id)
         return {
             "id": team_id,
             "name": team.get("displayName") or team.get("name") or "TBD",
@@ -155,30 +193,44 @@ def normalize_event(event, slug):
         "halftime": espn_halftime(status),
         "roundName": (competition.get("notes") or [{}])[0].get("headline")
                      if competition.get("notes") else None,
-        "competitionSlug": slug,
-        "competitionKey": meta["key"],
-        "competitionName": meta["name"],
-        "theme": {"primary": meta["primary"], "secondary": meta["secondary"], "accent": meta["accent"]},
+        "competitionSlug": UCL_SLUG,
+        "competitionKey": UCL_META["key"],
+        "competitionName": UCL_META["name"],
+        "theme": {"primary": UCL_META["primary"], "secondary": UCL_META["secondary"], "accent": UCL_META["accent"]},
         "home": side(home),
         "away": side(away),
     }
 
 
-def fetch_competition(slug, team_id):
-    url = f"{ESPN_BASE}/{slug}/teams/{team_id}/schedule?fixture=true"
-    data = get_json(url, f"schedule-{slug}-{team_id}")
+def fetch_team_matches(team_id):
+    url = f"{ESPN_BASE}/{UCL_SLUG}/teams/{team_id}/schedule?fixture=true"
+    data = get_json(url, f"schedule-{team_id}")
     events = data.get("events") or []
-    return [normalize_event(ev, slug) for ev in events]
+    return [normalize_event(ev) for ev in events]
 
 
-def fetch_competition_logo(slug):
-    cache_key = f"logo-{slug}"
+def all_big_matches():
+    registry = resolve_big_teams()
+    matches = {}
+    errors = []
+    for tid in registry:
+        try:
+            for m in fetch_team_matches(tid):
+                matches[m["id"]] = m  # dedupe: si dos "grandes" se cruzan, el partido aparece una sola vez
+        except SourceError as exc:
+            errors.append(f"{registry[tid]['name']}: {exc}")
+            log(f"⚠️  {registry[tid]['name']} falló: {exc}")
+    return list(matches.values()), errors, registry
+
+
+def fetch_competition_logo():
+    cache_key = "logo-ucl"
     cached = _cache.get(cache_key)
     if cached and time.time() - cached[0] < 3600:
         return cached[1]
     try:
-        url = f"{ESPN_BASE}/{slug}/scoreboard"
-        data = get_json(url, f"scoreboard-{slug}")
+        url = f"{ESPN_BASE}/{UCL_SLUG}/scoreboard"
+        data = get_json(url, f"scoreboard-{UCL_SLUG}")
         href = (data.get("leagues") or [{}])[0].get("logos", [{}])[0].get("href")
         _cache[cache_key] = (time.time(), href)
         return href
@@ -186,16 +238,13 @@ def fetch_competition_logo(slug):
         return None
 
 
-def espn_key_events(slug, match_id):
-    """Trae goles/tarjetas del partido puntual vía el endpoint de resumen
-    de ESPN (el de calendario no las incluye). Se cachea poco tiempo,
-    igual que el resto de los datos en vivo."""
-    cache_key = f"events-{slug}-{match_id}"
+def espn_key_events(match_id):
+    cache_key = f"events-{match_id}"
     cached = _cache.get(cache_key)
     now = time.time()
     if cached and now - cached[0] < CACHE_SECONDS:
         return cached[1]
-    url = f"{ESPN_BASE}/{slug}/summary?event={match_id}"
+    url = f"{ESPN_BASE}/{UCL_SLUG}/summary?event={match_id}"
     try:
         data = get_json(url)
     except SourceError:
@@ -204,12 +253,10 @@ def espn_key_events(slug, match_id):
     events = []
     for i, ev in enumerate(raw):
         type_text = ((ev.get("type") or {}).get("text") or ev.get("text") or "").lower()
-        # Misma clasificación que el JS del overlay (goal / goal-own /
-        # yellow / red), para que da igual qué fuente responda.
         if "own goal" in type_text:
             kind = "goal-own"
         elif "goal kick" in type_text:
-            continue  # no es un gol
+            continue
         elif "goal" in type_text or "penalty - scored" in type_text:
             kind = "goal"
         elif "yellow card" in type_text:
@@ -217,7 +264,7 @@ def espn_key_events(slug, match_id):
         elif "red card" in type_text:
             kind = "red"
         else:
-            continue  # solo nos interesan goles/tarjetas
+            continue
         athletes = ev.get("athletesInvolved") or []
         is_goal = kind in ("goal", "goal-own")
         clock = ev.get("clock") or {}
@@ -233,26 +280,9 @@ def espn_key_events(slug, match_id):
     return events
 
 
-def all_matches(team_key):
-    team = TEAMS[team_key]
-    matches = []
-    errors = []
-    for slug in team["competitions"]:
-        try:
-            matches.extend(fetch_competition(slug, team["id"]))
-        except SourceError as exc:
-            errors.append(f"{slug}: {exc}")
-            log(f"⚠️  {team_key}/{slug} falló: {exc}")
-    return matches, errors
-
-
 class Handler(BaseHTTPRequestHandler):
     def do_OPTIONS(self):
         self.send_response(204); self.cors(); self.end_headers()
-
-    def team_from_query(self, qs):
-        team_key = (qs.get("team") or [DEFAULT_TEAM])[0]
-        return team_key if team_key in TEAMS else None
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
@@ -260,33 +290,25 @@ class Handler(BaseHTTPRequestHandler):
         qs = urllib.parse.parse_qs(parsed.query)
         try:
             if path == "/match":
-                team_key = self.team_from_query(qs)
-                if not team_key:
-                    self.send_json({"error": f"team inválido, usar uno de: {list(TEAMS)}"}, 400)
-                    return
-                matches, errors = all_matches(team_key)
-                self.send_json({"team": TEAMS[team_key]["name"], "teamId": TEAMS[team_key]["id"],
-                                 "matches": matches, "_debug": {"count": len(matches), "errors": errors}})
+                matches, errors, registry = all_big_matches()
+                self.send_json({
+                    "matches": matches,
+                    "teams": [t["name"] for t in registry.values()],
+                    "_debug": {"count": len(matches), "teams": len(registry), "errors": errors},
+                })
             elif path == "/logos":
-                logos = {slug: fetch_competition_logo(slug) for slug in COMPETITIONS}
-                self.send_json({"logos": logos})
+                self.send_json({"logos": {"ucl": fetch_competition_logo()}})
             elif path == "/events":
                 match_id = (qs.get("id") or [None])[0]
-                slug = (qs.get("slug") or [None])[0]
-                if not match_id or slug not in COMPETITIONS:
-                    self.send_json({"error": "faltan parámetros id/slug válidos"}, 400)
+                if not match_id:
+                    self.send_json({"error": "falta el parámetro id"}, 400)
                 else:
-                    self.send_json({"events": espn_key_events(slug, match_id)})
+                    self.send_json({"events": espn_key_events(match_id)})
             elif path in ("/", "/health"):
-                team_key = self.team_from_query(qs)
-                if not team_key:
-                    self.send_json({"error": f"team inválido, usar uno de: {list(TEAMS)}"}, 400)
-                    return
-                matches, errors = all_matches(team_key)
+                matches, errors, registry = all_big_matches()
                 self.send_json({"status": "ok", "provider": "espn", "free": True,
-                                 "team": TEAMS[team_key]["name"], "count": len(matches), "tokenRequired": False,
-                                 "teams": list(TEAMS),
-                                 "endpoints": ["/match?team=barca|real_madrid", "/logos", "/events?id=&slug="]})
+                                 "count": len(matches), "teams": len(registry), "tokenRequired": False,
+                                 "endpoints": ["/match", "/logos", "/events?id="]})
             else:
                 self.send_json({"error": "Not found"}, 404)
         except Exception as exc:
@@ -310,6 +332,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    resolve_big_teams()  # resuelve los IDs al arrancar para que el primer /match ya sea rápido
     server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
-    log(f"Bridge corriendo en el puerto {PORT} (fuente: ESPN) — equipos: {', '.join(TEAMS)}")
+    log(f"Bridge de Champions corriendo en el puerto {PORT} (fuente: ESPN)")
     server.serve_forever()

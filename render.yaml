@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: overlay-barca-bridge
+    name: overlay-champions-bridge
     runtime: python
     buildCommand: echo "no build needed"
     startCommand: python bridge.py
