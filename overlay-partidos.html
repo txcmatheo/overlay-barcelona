@@ -705,15 +705,26 @@
             ['espn-directo',  () => fetchAllDirect(team)],
             ...CORS_PROXIES.map((buildUrl, i) => [`proxy-${i}`, () => fetchAllViaProxy(team, buildUrl)]),
         ];
+        let bestEmpty = null; // guarda la primera fuente que respondió OK pero con 0 partidos, por si ninguna otra da resultados
         for (const [name, fn] of strategies) {
             try {
                 const all = await fn();
-                console.log(`✅ [${team.bridgeTeam}] ${name} OK → ${all.length} partidos`);
-                el.sourceBadge.textContent = ''; // no molestar en producción; dejar log en consola
-                return all;
+                if (all.length > 0) {
+                    console.log(`✅ [${team.bridgeTeam}] ${name} OK → ${all.length} partidos`);
+                    el.sourceBadge.textContent = ''; // no molestar en producción; dejar log en consola
+                    return all;
+                }
+                // Respuesta válida pero sin partidos: no cortamos acá, puede que otra
+                // fuente sí tenga datos (ej. un bridge que solo mira una competición).
+                console.warn(`ℹ️ [${team.bridgeTeam}] ${name} OK pero 0 partidos, sigo probando otras fuentes...`);
+                if (!bestEmpty) bestEmpty = all;
             } catch (e) {
                 console.warn(`⚠️ [${team.bridgeTeam}] ${name} falló:`, e.message);
             }
+        }
+        if (bestEmpty) {
+            console.warn(`⚠️ [${team.bridgeTeam}] Ninguna fuente devolvió partidos; usando resultado vacío de la primera fuente que respondió OK.`);
+            return bestEmpty;
         }
         console.error(`❌ [${team.bridgeTeam}] Todas las fuentes fallaron`);
         return [];

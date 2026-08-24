@@ -1,9 +1,24 @@
 services:
+  # Bridge por equipo (Barça / Real Madrid): LaLiga + Copa del Rey +
+  # Supercopa + Champions. Lo usa overlay-partidos.html.
+  # URL esperada: https://overlay-barcelona.onrender.com
+  - type: web
+    name: overlay-barcelona
+    runtime: python
+    buildCommand: echo "no build needed"
+    startCommand: python bridge.py
+    envVars:
+      - key: PORT
+        generateValue: false
+
+  # Bridge de Champions ("grandes de Europa"): solo UEFA Champions League,
+  # sin equipo fijo. Lo usa overlay-champions.html.
+  # URL esperada: https://overlay-champions-bridge.onrender.com
   - type: web
     name: overlay-champions-bridge
     runtime: python
     buildCommand: echo "no build needed"
-    startCommand: python bridge.py
+    startCommand: python bridge_champions.py
     envVars:
       - key: PORT
         generateValue: false
