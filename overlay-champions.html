@@ -147,6 +147,7 @@
     .event-toast.yellow { background: #ffcc00; color: #0a0a0a; }
     .event-toast.red    { background: #ff4b4b; color: #fff; }
 </style>
+<link rel="stylesheet" href="assets/broadcast-scoreboards.css">
 </head>
 <body>
 
@@ -157,6 +158,7 @@
             <span class="ucl-badge-fallback" style="display:none;">UCL</span>
         </div>
         <div class="ucl-clock" id="uclClock">--:--</div>
+        <div class="ucl-accent ucl-accent-home"></div>
         <div class="ucl-mid">
             <img class="ucl-crest home" id="homeCrest" src="" alt="" referrerpolicy="no-referrer" style="display:none;">
             <span class="ucl-code" id="homeCode">---</span>
@@ -168,6 +170,7 @@
             <span class="ucl-code" id="awayCode">---</span>
             <img class="ucl-crest away" id="awayCrest" src="" alt="" referrerpolicy="no-referrer" style="display:none;">
         </div>
+        <div class="ucl-accent ucl-accent-away"></div>
     </div>
 
     <div class="subtitle" id="subtitle"></div>
@@ -253,6 +256,7 @@
             id: c.team?.id, name: c.team?.displayName || c.team?.name || 'TBD',
             abbr: c.team?.abbreviation || (c.team?.shortDisplayName || '').slice(0, 4),
             logo: c.team?.logo || c.team?.logos?.[0]?.href, score: extractScore(c.score),
+            color: c.team?.color,
         });
         return {
             id: String(ev.id), date: ev.date,
@@ -527,6 +531,11 @@
         return 'FINAL';
     }
 
+    function stripeColor(side, fallback) {
+        const value = String(side.color || '');
+        return /^#?[0-9a-f]{6}$/i.test(value) ? `#${value.replace(/^#/, '')}` : fallback;
+    }
+
     function render(m) {
         const hs = m.home.score != null ? String(m.home.score) : '-';
         const as = m.away.score != null ? String(m.away.score) : '-';
@@ -536,6 +545,8 @@
         setCrest(el.awayCrest, m.away);
         el.homeCode.textContent = (m.home.abbr || '').toUpperCase();
         el.awayCode.textContent = (m.away.abbr || '').toUpperCase();
+        el.board.style.setProperty('--ucl-home-color', stripeColor(m.home, '#fff'));
+        el.board.style.setProperty('--ucl-away-color', stripeColor(m.away, '#e63034'));
 
         if (m.status === 'pre') {
             el.homeScore.textContent = '-'; el.awayScore.textContent = '-';

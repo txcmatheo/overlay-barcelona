@@ -11,7 +11,7 @@
         margin: 0; padding: 40px;
         background: #1b1e26;
         font-family: 'Barlow Condensed', sans-serif;
-        display: flex; flex-wrap: wrap; gap: 32px;
+        display: grid; grid-template-columns: repeat(2, max-content); gap: 32px 70px;
         align-items: flex-start;
     }
     .preview-item { display: flex; flex-direction: column; gap: 8px; }
@@ -201,6 +201,7 @@
     .copa2-badge img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
     .copa2-clock { display: flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border-radius: 6px; background: #fff; color: #0a0a0a; font-weight: 900; font-size: 20px; letter-spacing: .5px; box-shadow: 0 8px 28px rgba(0,0,0,0.55); }
 </style>
+<link rel="stylesheet" href="assets/broadcast-scoreboards.css">
 </head>
 
 <body>
@@ -209,31 +210,31 @@
     <div class="preview-item">
         <div class="preview-label">LaLiga</div>
         <div class="board" data-comp="laliga" style="--primary:#e2001a;--secondary:#0a0a0a;--accent:#ffcc00;">
-            <div class="comp-block"><span class="comp-fallback">LALIGA</span></div>
-            <div class="team-block home"><img src="assets/crests/3751.png" referrerpolicy="no-referrer"><span class="code">ELC</span></div>
-            <div class="score-block home">-</div>
-            <div class="status-block">23/8</div>
-            <div class="team-block away"><img src="assets/crests/83.png" referrerpolicy="no-referrer"><span class="code">BAR</span></div>
-            <div class="score-block away">-</div>
+            <div class="comp-block"><img src="assets/laliga.png" alt="LaLiga"></div>
+            <div class="team-block home"><img src="assets/crests/83.png" referrerpolicy="no-referrer"><span class="code">BAR</span></div>
+            <div class="score-block home">2</div>
+            <div class="status-block live">67:34</div>
+            <div class="team-block away"><img src="assets/crests/86.png" referrerpolicy="no-referrer"><span class="code">RMA</span></div>
+            <div class="score-block away">1</div>
         </div>
-        <div class="subtitle">Jornada 1</div>
+        <div class="subtitle">Jornada 14</div>
     </div>
 
     <!-- Champions League — nuevo diseño horizontal estilo transmisión UEFA -->
     <div class="preview-item">
-        <div class="preview-label">Champions League (nuevo diseño)</div>
-        <div class="board-ucl2">
+        <div class="preview-label">UEFA Champions League</div>
+        <div class="board-ucl2" style="--ucl-home-color:#fff;--ucl-away-color:#e63034;">
             <div class="ucl2-badge"><img src="assets/logochampions.png" alt="UEFA Champions League" onerror="this.style.display='none'; this.nextElementSibling.style.display='';"><span class="ucl2-badge-fallback" style="display:none;">UCL</span></div>
-            <div class="ucl2-clock">14:28</div>
+            <div class="ucl2-clock">90:00</div>
             <div class="ucl2-accent ucl2-accent-home"><div class="layer"></div><div class="layer"></div></div>
             <div class="ucl2-mid">
-                <span class="ucl2-code">BAR</span>
+                <span class="ucl2-code">RMA</span>
                 <div class="ucl2-chevron"></div>
-                <span class="ucl2-score">1</span>
+                <span class="ucl2-score">0</span>
                 <div class="ucl2-sep"></div>
-                <span class="ucl2-score">1</span>
+                <span class="ucl2-score">0</span>
                 <div class="ucl2-chevron ucl2-chevron-left"></div>
-                <span class="ucl2-code">NEW</span>
+                <span class="ucl2-code">STU</span>
             </div>
             <div class="ucl2-accent ucl2-accent-away"><div class="layer"></div><div class="layer"></div></div>
         </div>
@@ -242,7 +243,7 @@
 
     <!-- Supercopa de España — nuevo diseño (acento Barça + franja roja + reloj en píldora) -->
     <div class="preview-item">
-        <div class="preview-label">Supercopa de España (nuevo diseño)</div>
+        <div class="preview-label">Supercopa de España</div>
         <div class="board-supercopa">
             <div class="sc-bar">
                 <div class="sc-accent sc-accent-home"><div class="layer"></div><div class="layer"></div></div>
@@ -266,7 +267,7 @@
 
     <!-- Copa del Rey — nuevo diseño calcado a la referencia -->
     <div class="preview-item">
-        <div class="preview-label">Copa del Rey (nuevo diseño)</div>
+        <div class="preview-label">Copa del Rey</div>
         <div class="board-copa2">
             <div class="copa2-bar">
                 <div class="copa2-accent">

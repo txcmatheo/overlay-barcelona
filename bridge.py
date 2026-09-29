@@ -150,6 +150,7 @@ def normalize_event(event, slug):
             "abbr": team.get("abbreviation") or (team.get("shortDisplayName") or "")[:4],
             "logo": logo,
             "score": extract_score(c.get("score")),
+            "color": team.get("color"),
         }
 
     return {

@@ -358,6 +358,7 @@
     .copa2-clock { display: flex; align-items: center; justify-content: center; height: 75px; padding: 0 16px; border-radius: 6px; background: #fff; color: #0a0a0a; font-weight: 900; font-size: 22px; letter-spacing: .5px; box-shadow: 0 8px 28px rgba(0,0,0,0.55); white-space: nowrap; }
     .copa2-clock.live { color: #ff3b3b; }
 </style>
+<link rel="stylesheet" href="assets/broadcast-scoreboards.css">
 </head>
 <body>
 
@@ -365,7 +366,7 @@
     <div id="teamColumn">
         <div class="board" id="board">
             <div class="comp-block" id="compBlock">
-                <img class="comp-logo" id="compLogo" src="" alt="" referrerpolicy="no-referrer" style="display:none;">
+                <img class="comp-logo" id="compLogo" src="assets/laliga.png" alt="LaLiga" referrerpolicy="no-referrer">
                 <div class="supercopa-badge" id="supercopaBadge">
                     <svg viewBox="0 0 40 40" width="30" height="30" xmlns="http://www.w3.org/2000/svg">
                         <circle cx="20" cy="20" r="19" fill="#7c0013" stroke="#d4af37" stroke-width="2"/>
@@ -636,6 +637,7 @@
             id: c.team?.id, name: c.team?.displayName || c.team?.name || 'TBD',
             abbr: c.team?.abbreviation || (c.team?.shortDisplayName || '').slice(0, 4),
             logo: c.team?.logo || c.team?.logos?.[0]?.href, score: extractScore(c.score),
+            color: c.team?.color,
         });
         return {
             id: String(ev.id), date: ev.date,
@@ -964,6 +966,11 @@
         el.copaStopAway2.setAttribute('stop-color', team.copaAway2);
     }
 
+    function stripeColor(side, fallback) {
+        const value = String(side.color || '');
+        return /^#?[0-9a-f]{6}$/i.test(value) ? `#${value.replace(/^#/, '')}` : fallback;
+    }
+
     // ══════════════════════════════════════════════════════════════
     //  Render: pinta en el ÚNICO tablero los datos del equipo+partido activos
     // ══════════════════════════════════════════════════════════════
@@ -1023,6 +1030,8 @@
                 codeEls = [el.uclHomeCode, el.uclAwayCode];
                 scoreEls = [el.uclHomeScore, el.uclAwayScore];
                 clockEl = el.uclClock;
+                activeBoard.style.setProperty('--ucl-home-color', stripeColor(mine, team.scHome1));
+                activeBoard.style.setProperty('--ucl-away-color', stripeColor(opponent, team.scAway1));
             } else if (layoutKey === 'supercopa') {
                 codeEls = [el.scHomeCode, el.scAwayCode];
                 scoreEls = [el.scHomeScore, el.scAwayScore];

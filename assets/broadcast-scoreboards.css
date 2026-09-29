@@ -1,0 +1,196 @@
+/* Grafismos de emisión vigentes: LaLiga y UCL 2026/27;
+   Supercopa y Copa del Rey 2025/26. Compartido con la vista previa. */
+
+/* LaLiga: logo coral arriba, reloj blanco abajo, siglas sobre azul noche. */
+.board {
+    grid-template-columns: 76px 94px 48px;
+    border: 0;
+    border-radius: 0;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, .32);
+}
+.board::after { display: none; }
+.board .comp-block {
+    min-height: 34px;
+    background: #ff443e;
+}
+.board .comp-block img {
+    height: 38px;
+    max-width: 55px;
+    filter: brightness(0) invert(1);
+}
+.board .comp-block .comp-fallback { font: 800 11px Arial, sans-serif; letter-spacing: .2px; }
+.board .status-block {
+    min-height: 34px;
+    background: #f5f5f6;
+    color: #080912;
+    font: 800 16px Arial, sans-serif;
+    letter-spacing: 0;
+    white-space: nowrap;
+}
+.board .status-block.live { color: #080912; }
+.board .status-block .live-dot { width: 6px; height: 6px; margin-right: 4px; background: #ee3449; }
+.board .team-block {
+    position: relative;
+    min-height: 34px;
+    justify-content: center;
+    padding: 0 5px;
+    border: 0;
+    background: #0c0c1b;
+    color: #fff;
+    font: 800 18px Arial, sans-serif;
+    letter-spacing: .2px;
+}
+.board .team-block.home { border-bottom: 1px solid #222333; }
+.board .team-block img { display: none !important; }
+.board .team-block:has(img[src*="/83.png"])::after,
+.board .team-block:has(img[src*="/86.png"])::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 4px;
+}
+.board .team-block:has(img[src*="/83.png"])::after {
+    background: linear-gradient(#004d98 50%, #a50044 50%);
+}
+.board .team-block:has(img[src*="/86.png"])::after {
+    background: linear-gradient(#fff 50%, #cfa935 50%);
+}
+.board .score-block {
+    min-height: 34px;
+    background: #f5f5f6;
+    color: #050509;
+    font: 800 27px Arial, sans-serif;
+}
+.board .score-block.home { border-bottom: 1px solid #2c2d34; }
+
+/* Champions: proporciones y colores de la captura de emisión aportada. */
+.board-ucl2, .board-ucl {
+    height: 28px;
+    gap: 0;
+    font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+    filter: none;
+}
+.ucl2-badge, .ucl-badge {
+    width: 25px;
+    height: 28px;
+    border-radius: 0;
+    background: #162cf8;
+    box-shadow: none;
+}
+.ucl2-badge img, .ucl-badge img { width: 24px; height: 24px; }
+.ucl2-clock, .ucl-clock {
+    width: auto;
+    min-width: 84px;
+    height: 28px;
+    padding: 0 3px;
+    border-radius: 0;
+    box-shadow: none;
+    background: #eceef2;
+    color: #081443;
+    font-size: 22px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 2px;
+}
+.ucl2-clock.live, .ucl-clock.live { color: #081443; }
+.ucl2-accent { width: 6px; height: 28px; border-radius: 0; }
+.ucl2-accent-away { width: 4px; }
+.ucl2-accent-home, .ucl-accent-home { margin-left: 4px; }
+.ucl2-accent-home .layer:nth-child(1), .ucl2-accent-home .layer:nth-child(2) { background: var(--ucl-home-color, #fff); }
+.ucl2-accent-away .layer:nth-child(1), .ucl2-accent-away .layer:nth-child(2) { background: var(--ucl-away-color, #e63034); }
+.ucl-accent { width: 6px; height: 28px; flex-shrink: 0; }
+.ucl-accent-away { width: 4px; }
+.ucl-accent-home { background: var(--ucl-home-color, #fff); }
+.ucl-accent-away { background: var(--ucl-away-color, #e63034); }
+.ucl2-mid, .ucl-mid {
+    height: 28px;
+    border-radius: 0;
+    box-shadow: none;
+    background: linear-gradient(90deg, #1e01ba 0%, #140184 11%, #0e015f 30%, #0e015f 70%, #140184 89%, #1e01ba 100%);
+    color: #fff;
+}
+.ucl2-code, .ucl-code {
+    width: 76px;
+    min-width: 76px;
+    flex-shrink: 0;
+    padding: 0 5px;
+    font-size: 22px;
+    font-weight: 400;
+    letter-spacing: .6px;
+    text-align: center;
+}
+.ucl2-score, .ucl-score {
+    width: 34px;
+    min-width: 34px;
+    flex-shrink: 0;
+    padding: 0;
+    font-size: 22px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+}
+.ucl2-sep, .ucl-sep { height: 18px; background: rgba(255, 255, 255, .14); }
+.ucl2-chevron, .ucl-chevron { display: block; width: 10px; height: 28px; }
+.ucl2-chevron::before, .ucl2-chevron::after,
+.ucl-chevron::before, .ucl-chevron::after { right: 3px; width: 2px; filter: none; opacity: .25; }
+.ucl-crest { display: none !important; }
+
+/* Supercopa: franja roja y lazo, siglas oscuras y reloj blanco unido. */
+.board-supercopa, .board-copa2 { gap: 0; }
+.sc-bar, .copa2-bar {
+    height: 48px;
+    border-radius: 0;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, .32);
+}
+.sc-accent, .copa2-accent { width: 5px; }
+.sc-team, .copa2-team {
+    min-width: 53px;
+    padding: 0 10px;
+    justify-content: center;
+    background: #111122;
+    font: 800 18px Arial, sans-serif;
+    letter-spacing: .2px;
+}
+.sc-mono { width: 9px; }
+.sc-mono img { height: 52px; }
+.sc-scores, .copa2-center { gap: 2px; padding: 0 6px; }
+.sc-scores { background: #e91d38; }
+.sc-score, .copa2-score {
+    min-width: 26px;
+    font: 800 23px Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
+    -webkit-text-stroke: 0;
+    text-shadow: none;
+}
+.sc-badge { width: 35px; height: 35px; margin: 0 2px; }
+.sc-clock-pill, .copa2-clock {
+    min-width: 78px;
+    height: 48px;
+    padding: 0 9px;
+    border-radius: 0;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, .32);
+    font: 700 17px Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
+}
+.sc-clock-pill.live, .copa2-clock.live { color: #111318; }
+
+/* Copa del Rey MAPFRE: centro rojo y laterales azul marino. */
+.copa2-team { background: #1f1830; }
+.copa2-center { background: #e9124a; }
+.copa2-badge { width: 33px; height: 33px; }
+
+/* El rótulo secundario acompaña al marcador sin dominar la imagen. */
+.subtitle {
+    margin-top: 4px;
+    padding: 3px 7px;
+    border-radius: 2px;
+    background: rgba(9, 11, 24, .78);
+    font: 700 10px Arial, sans-serif;
+    letter-spacing: .35px;
+    line-height: 1.3;
+    max-width: 380px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}

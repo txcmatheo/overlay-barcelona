@@ -74,11 +74,25 @@ transparente). Es un proyecto totalmente aparte del de Barça/Real
 Madrid — podés tenerlo como una fuente más en la misma escena, o en una
 escena distinta.
 
+Los diseños de `overlay-partidos.html` y `overlay-champions.html` usan
+`assets/broadcast-scoreboards.css`. Para conservar la apariencia en OBS,
+mantené ese archivo y las imágenes de `assets/` junto a los HTML.
+`preview-competiciones.html` muestra los cuatro marcadores con datos de ejemplo.
+
+## Referencias visuales
+
+- [LaLiga y Champions League 2026/27](https://www.footyheadlines.com/5646924529/official-26-27-tv-scoreboard-of-top-european-competitions.html): comparación de marcadores emitidos en septiembre de 2026.
+- [Supercopa de España 2026](https://www.dailymotion.com/video/x9xklfy): captura de la final FC Barcelona–Real Madrid.
+- [Copa del Rey 2025/26](https://a.espncdn.com/media/motion/2026/0205/ss_20260205_153716630_3359575/ss_20260205_153716630_3359575.jpg): captura del Betis–Atlético de febrero de 2026.
+
 ## Archivos
 
 | Archivo                       | Qué hace                                                       |
 |--------------------------------|------------------------------------------------------------------|
 | `overlay-champions.html`       | El overlay en sí (HTML/CSS/JS, sin dependencias)                |
+| `overlay-partidos.html`        | Marcadores de LaLiga, Champions, Supercopa y Copa               |
+| `preview-competiciones.html`   | Vista previa local de los cuatro diseños por competición       |
+| `assets/broadcast-scoreboards.css` | Estilos visuales compartidos por ambos overlays y la vista previa |
 | `bridge.py`                    | Resuelve los "grandes" por nombre + proxy CORS + normalizador   |
 | `render.yaml`                  | Config de despliegue en Render                                  |
 | `requirements.txt`             | Sin dependencias externas (solo librería estándar)               |
